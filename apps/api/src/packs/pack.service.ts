@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  resolveOutputLocale,
   type DocumentType,
   type LLMTaskType,
   type LocaleCode,
@@ -8,6 +9,7 @@ import {
   type VerticalTemplate,
   type VentureThesis,
   type VentureScaleScoreResult,
+  type ReferenceExpansionView,
 } from '@signalkit/shared';
 import { baseContract, LLMError } from '@signalkit/llm';
 import { jsonrepair } from 'jsonrepair';
@@ -41,6 +43,7 @@ export interface GeneratePackOptions {
   depth: ProductPackDepth;
   vertical: VerticalTemplate;
   language?: LocaleCode;
+  requestedById?: string;
   /** Use LlmRouterService to enhance documents (requires a configured LLM). */
   useLlm?: boolean;
 }
@@ -471,7 +474,7 @@ export class PackService {
         workspaceId,
         nicheId,
         projectId,
-        title: 'Build-Ready Product Pack',
+        title: ctx.language === 'ru' ? 'Пакет для реализации продукта' : 'Build-Ready Product Pack',
         depth: opts.depth,
         verticalTemplate: opts.vertical,
         primaryLanguage: ctx.language,
@@ -1452,7 +1455,14 @@ export class PackService {
     });
     if (!niche) throw new NotFoundException('Niche not found');
     const project = await this.prisma.project.findUnique({ where: { id: niche.projectId } });
-    const language = (opts.language ?? (project?.defaultOutputLanguage as LocaleCode) ?? (project?.marketLanguage as LocaleCode) ?? 'en') as LocaleCode;
+    const settings = !opts.language && opts.requestedById ? await this.prisma.userSettings.findUnique({
+      where: { userId: opts.requestedById }, select: { defaultDocumentLanguage: true, interfaceLocale: true },
+    }) : null;
+    const language = resolveOutputLocale(opts.language, settings?.defaultDocumentLanguage, settings?.interfaceLocale, project?.defaultOutputLanguage, niche.language);
+    const reference = niche.intakeMode === 'reference_expansion'
+      ? await this.prisma.referenceExpansion.findUnique({ where: { nicheId }, select: { payload: true } })
+      : null;
+    const expansion = reference?.payload as unknown as Omit<ReferenceExpansionView, 'nicheId' | 'projectId'> | undefined;
 
     const [claims, assumptions, questions, constraints, evidence, sourceRefs] = await Promise.all([
       this.prisma.claim.findMany({ where: { projectId: niche.projectId } }),
@@ -1490,9 +1500,17 @@ export class PackService {
       depth: opts.depth,
       vertical: opts.vertical,
       claims: claims.map((c) => ({ id: c.id, text: c.text, type: c.type, confidenceLevel: c.confidenceLevel })),
-      assumptions: assumptions.map((a) => ({ id: a.id, text: a.text })),
+      assumptions: [
+        ...assumptions.map((a) => ({ id: a.id, text: a.text })),
+        ...(expansion ? [expansion.report.recommended.advantage, ...expansion.report.recommended.upsideMechanisms, ...expansion.report.unknowns]
+          .map((text, i) => ({ id: `ref_${nicheId}_assumption_${i}`, text })) : []),
+      ],
       constraints: constraints.map((c) => ({ id: c.id, text: c.text })),
-      unresolvedQuestions: questions.map((q) => ({ id: q.id, text: q.text })),
+      unresolvedQuestions: [
+        ...questions.map((q) => ({ id: q.id, text: q.text })),
+        ...(expansion ? [...expansion.report.recommended.validation, expansion.report.recommended.stopCondition]
+          .map((text, i) => ({ id: `ref_${nicheId}_validation_${i}`, text })) : []),
+      ],
       evidence: evidence.map((e) => ({ id: e.id, summary: e.summary, sourceRefId: e.sourceRefId })),
       sourceRefs: sourceRefs.map((s) => ({ id: s.id, url: s.url, title: s.title, adapter: s.adapter })),
     };

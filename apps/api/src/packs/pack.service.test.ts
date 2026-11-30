@@ -47,7 +47,8 @@ function makePrisma() {
   const jobFindUnique = vi.fn().mockResolvedValue(null);
   const prisma = {
     niche: { findFirst: vi.fn().mockResolvedValue(niche) },
-    project: { findUnique: vi.fn().mockResolvedValue({ targetCountry: 'TR', marketLanguage: 'tr', marketScope: 'manual_country', targetRegion: null }) },
+    project: { findUnique: vi.fn().mockResolvedValue({ targetCountry: 'TR', marketLanguage: 'tr', defaultOutputLanguage: 'tr', marketScope: 'manual_country', targetRegion: null }) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     claim: { findMany: vi.fn().mockResolvedValue([{ id: 'c1', text: 't', type: 'user_pain', confidenceLevel: 'high' }]) },
     assumption: { findMany: vi.fn().mockResolvedValue([]) },
     unresolvedQuestion: { findMany: vi.fn().mockResolvedValue([]) },
@@ -414,7 +415,7 @@ describe('PackService', () => {
     expect(prisma.productDocumentPack.findMany).toHaveBeenCalledWith({
       where: { workspaceId: 'w1' },
       orderBy: { createdAt: 'desc' },
-      include: { documents: true, niche: { select: { id: true, title: true } } },
+      select: expect.objectContaining({ documents: { select: { id: true } }, niche: { select: { id: true, title: true } } }),
     });
     expect(out[0]!.qualityGate?.status).toBe('passed');
     expect(out[0]!.niche.title).toBe('Niche One');
@@ -431,7 +432,7 @@ describe('PackService', () => {
     expect(prisma.productDocumentPack.findMany).toHaveBeenCalledWith({
       where: { workspaceId: 'w1', projectId: 'p1' },
       orderBy: { createdAt: 'desc' },
-      include: { documents: true, niche: { select: { id: true, title: true } } },
+      select: expect.objectContaining({ documents: { select: { id: true } }, niche: { select: { id: true, title: true } } }),
     });
   });
 
@@ -455,6 +456,17 @@ describe('PackService', () => {
     expect(firstDoc.metadata.verticalTemplate).toBe('b2b_saas');
     expect(firstDoc.metadata.claimIds).toContain('c1');
     expect(firstDoc.language).toBe('tr');
+  });
+
+  it('uses the requested report language instead of the selected market language', async () => {
+    const { prisma, docCreate } = makePrisma();
+    const { router } = makeRouter();
+    const svc = new PackService(prisma, router);
+
+    await svc.generate('w1', 'n1', { depth: 'quick_opportunity', vertical: 'b2b_saas', language: 'ru' });
+
+    expect(docCreate.mock.calls.length).toBeGreaterThan(0);
+    expect(docCreate.mock.calls.every(([args]) => args.data.language === 'ru')).toBe(true);
   });
 
   it('generates a v2 pack across sequential steps, in order, with a real (non-fabricated) executionHandoff', async () => {

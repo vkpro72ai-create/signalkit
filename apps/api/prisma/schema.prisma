@@ -506,8 +506,17 @@ model Niche {
   ventureTheses  VentureThesis[]
   founderVerdicts        OpportunityFounderVerdict[]
   implementationProjects ImplementationProject[]
+  referenceExpansion ReferenceExpansion?
 
   @@index([projectId])
+}
+
+model ReferenceExpansion {
+  nicheId   String   @id
+  payload   Json
+  createdAt DateTime @default(now())
+
+  niche Niche @relation(fields: [nicheId], references: [id], onDelete: Cascade)
 }
 
 model ScoringVersion {

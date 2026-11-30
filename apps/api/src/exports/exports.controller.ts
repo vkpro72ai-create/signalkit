@@ -30,7 +30,7 @@ export class ExportsController {
       packId,
       user.sub,
       dto.type as ExportType,
-      (dto.language ?? 'en') as LocaleCode,
+      dto.language as LocaleCode | undefined,
       (dto.roleBrief ?? null) as RoleBriefType | null,
       dto.applyBranding ?? false,
     );

@@ -89,8 +89,7 @@ export class DiscoverNichesDto {
   marketScope?: string;
 
   @ApiPropertyOptional({
-    description:
-      'Must be true to re-run discovery on a project that already has opportunities — discovery replaces all existing niches (and cascades to their Product Document Packs), it does not add to them.',
+    description: 'Deprecated compatibility field. Discovery always appends and never deletes prior results.',
   })
   @IsOptional()
   @IsBoolean()

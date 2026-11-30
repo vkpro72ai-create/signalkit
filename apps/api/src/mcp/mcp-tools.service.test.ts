@@ -253,7 +253,7 @@ describe('McpToolsService — Phase B operator tools call the same application s
   it('create_export', async () => {
     const { svc, exportJobs } = makeService();
     const result = await svc.createExport(ctx(), { packId: 'pack1', type: 'markdown_zip' });
-    expect(exportJobs.create).toHaveBeenCalledWith('ws1', 'pack1', 'user1', 'markdown_zip', 'en', null, false);
+    expect(exportJobs.create).toHaveBeenCalledWith('ws1', 'pack1', 'user1', 'markdown_zip', undefined, null, false);
     expect(result).toMatchObject({ id: 'export1' });
   });
 

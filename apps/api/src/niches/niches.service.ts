@@ -4,6 +4,7 @@ import {
   computeMarketScore,
   computeNicheScore,
   computeVentureScaleScore,
+  resolveOutputLocale,
   type ClaimType,
   type LocaleCode,
   type ScoreDimension,
@@ -114,23 +115,13 @@ export class NichesService {
       }
     }
 
-    // Discovery is a full replace, not an append (see the deleteMany below) —
-    // it cascades to delete every Product Document Pack built on the
-    // existing niches too. Require an explicit confirmation once there's
-    // something real to lose, instead of silently wiping it on re-run.
-    if (!dto.confirmReplace) {
-      const existingCount = await this.prisma.niche.count({ where: { projectId } });
-      if (existingCount > 0) {
-        throw new BadRequestException({
-          code: 'existing_niches_require_confirmation',
-          message: `This project already has ${existingCount} opportunit${existingCount === 1 ? 'y' : 'ies'}. Running discovery again will permanently delete them and any Product Document Packs built from them.`,
-          existingNicheCount: existingCount,
-        });
-      }
-    }
-
-    const signals = await this.prisma.trendSignal.findMany({ where: { workspaceId, projectId } });
-    const language = normalizeLocale(dto.language ?? project.defaultOutputLanguage ?? project.marketLanguage ?? 'en');
+    const signals = await this.prisma.trendSignal.findMany({
+      where: { workspaceId, projectId },
+      select: { signalType: true, text: true, strengthScore: true, freshnessScore: true, sourceQuality: true, topic: true },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+    });
+    const language = await this.outputLanguage(dto.language, project.defaultOutputLanguage, userId);
     const market = resolveDiscoveryMarket(dto, project);
     const directionContext = resolveDiscoveryDirectionContext(dto);
     const audiences = dto.audiences?.map((value) => value.trim()).filter(Boolean) ?? [];
@@ -152,7 +143,7 @@ export class NichesService {
         contract: {
           ...baseContract(language),
           outputLanguage: language,
-          marketLanguage: language,
+          marketLanguage: resolveOutputLocale(project.marketLanguage),
           evidenceRequirement: signals.length > 0 ? 'required' : 'preferred',
           unsupportedClaimsPolicy: 'mark_as_assumption',
         },
@@ -206,8 +197,8 @@ export class NichesService {
       });
     }
 
-    await this.prisma.niche.deleteMany({ where: { projectId } });
-
+    // Append this run; saved decisions and Product Document Packs remain intact
+    // even when an older client sends confirmReplace: true.
     const scoringVersion = await this.currentScoringVersion();
     const evidenceCount = await this.prisma.evidenceItem.count({ where: { projectId } });
     const generatedAt = new Date().toISOString();
@@ -290,8 +281,10 @@ export class NichesService {
         whyNow: draft.whyNow,
         useCases: draft.validationQuestions.slice(0, 4),
         competitors: draft.risks.slice(0, 4),
-        mvpConcept: `Starter hypothesis for ${draft.title}. Validate before committing build scope.`,
-        monetization: 'Validate pricing and packaging with target buyers.',
+        mvpConcept: language === 'ru'
+          ? `Рабочая гипотеза: ${draft.title}. Проверьте её до начала разработки.`
+          : `Starter hypothesis for ${draft.title}. Validate before committing build scope.`,
+        monetization: language === 'ru' ? 'Проверьте цену и условия покупки у целевых клиентов.' : 'Validate pricing and packaging with target buyers.',
         recommendedProductFormat: recommendFormat(draft.vertical),
         riskLevel: draftRiskLevel(draft),
         language,
@@ -310,7 +303,11 @@ export class NichesService {
         breakdown: buildDraftBreakdown(draft) as unknown as object,
         riskPenalties: draft.risks.slice(0, 3).map((reason) => ({ reason, penalty: 4 })) as unknown as object,
         explanation:
-          mode === 'signal_backed'
+          language === 'ru'
+            ? mode === 'signal_backed'
+              ? 'Черновая оценка опирается на сигналы исследования. Проверьте предположения до решения о запуске.'
+              : 'Это черновая гипотеза, а не подтверждённый рыночный факт.'
+            : mode === 'signal_backed'
             ? 'LLM-assisted opportunity draft synthesized from project signals and evidence. Validate assumptions before treating the score as final.'
             : mode === 'founder_idea'
               ? "LLM-developed founder-supplied idea. Scored against the idea as described — this is a starter hypothesis, validate before committing build scope."
@@ -390,7 +387,7 @@ export class NichesService {
       });
     }
 
-    const language = normalizeLocale(dto.outputLanguage ?? project.defaultOutputLanguage ?? project.marketLanguage ?? 'en');
+    const language = await this.outputLanguage(dto.outputLanguage, project.defaultOutputLanguage, userId);
     const evidenceMode = dto.evidenceMode ?? 'starter_hypothesis';
 
     let llmResult;
@@ -405,7 +402,7 @@ export class NichesService {
         contract: {
           ...baseContract(language),
           outputLanguage: language,
-          marketLanguage: language,
+          marketLanguage: resolveOutputLocale(project.marketLanguage),
           evidenceRequirement: 'preferred',
           unsupportedClaimsPolicy: 'mark_as_assumption',
         },
@@ -1013,6 +1010,14 @@ export class NichesService {
   private async currentScoringVersion() {
     const existing = await this.prisma.scoringVersion.findFirst({ orderBy: { createdAt: 'desc' } });
     return existing ?? this.prisma.scoringVersion.create({ data: { version: 'v1', description: 'Initial 17-dimension model' } });
+  }
+
+  private async outputLanguage(requested?: string | null, researchDefault?: string | null, userId?: string) {
+    if (requested) return resolveOutputLocale(requested, researchDefault);
+    const settings = userId ? await this.prisma.userSettings.findUnique({
+      where: { userId }, select: { defaultDocumentLanguage: true, interfaceLocale: true },
+    }) : null;
+    return resolveOutputLocale(settings?.defaultDocumentLanguage, settings?.interfaceLocale, researchDefault);
   }
 
   private async requireProject(workspaceId: string, projectId: string) {

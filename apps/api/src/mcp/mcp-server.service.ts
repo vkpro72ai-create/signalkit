@@ -308,11 +308,11 @@ export class McpServerService {
       'create_export',
       {
         title: 'Create an export',
-        description: 'Start an export job for a Product Pack (PDF, markdown, role-specific briefs, etc). Async — poll get_export.',
+        description: 'Start an export job for a Product Pack in its existing language (PDF, markdown, role-specific briefs, etc). Async — poll get_export.',
         inputSchema: {
           packId: z.string().min(1),
           type: z.enum(EXPORT_TYPE),
-          language: z.string().optional(),
+          language: z.string().optional().describe('Optional; must match the pack language. Omit to use the pack language.'),
           roleBrief: z.enum(ROLE_BRIEF_TYPE).optional(),
           applyBranding: z.boolean().optional(),
         },

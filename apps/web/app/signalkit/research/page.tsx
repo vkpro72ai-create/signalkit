@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { spacing, typography, border } from '@signalkit/ui';
 import { Button, Card, EmptyState, PageHeader, LoadingState, ErrorState, palette } from '../../../components/ui';
-import { useT } from '../../../lib/i18n';
+import { useI18n, useT } from '../../../lib/i18n';
 import { firstWorkspaceId, workspaceApi, type ProjectView } from '../../../lib/api';
 
 function statusLabelKey(status: string): 'research.status.draft' | 'research.status.active' | 'research.status.archived' {
@@ -25,6 +25,7 @@ function statusLabelKey(status: string): 'research.status.draft' | 'research.sta
 
 export default function ResearchPage() {
   const t = useT();
+  const ru = useI18n().locale === 'ru';
   const [state, setState] = useState<'loading' | 'error' | 'ready' | 'no_workspace'>('loading');
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
@@ -89,9 +90,15 @@ export default function ResearchPage() {
         title={t('nav.research')}
         subtitle={t('research.subtitle')}
         action={
-          <Link href="/signalkit/research/new" style={{ textDecoration: 'none' }}>
-            <Button>{t('action.newProject')}</Button>
-          </Link>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+            <Link href="/signalkit/projects" style={{ textDecoration: 'none' }}>
+              <Button variant="ghost">{ru ? 'Проекты в работе' : 'Implementation projects'}</Button>
+            </Link>
+            <Link href="/signalkit/research/from-reference" style={{ textDecoration: 'none' }}>
+              <Button variant="secondary">{ru ? 'Развить по ссылке' : 'Build from a reference'}</Button>
+            </Link>
+            <Link href="/signalkit/research/new" style={{ textDecoration: 'none' }}><Button>{t('action.newProject')}</Button></Link>
+          </div>
         }
       />
 
@@ -113,14 +120,14 @@ export default function ResearchPage() {
         />
       )}
 
-      {state === 'ready' && projects.length > 0 && (
+      {state === 'ready' && (
         <>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: spacing.sm }}>
             <Button variant="ghost" onClick={() => setShowArchived((v) => !v)}>
               {showArchived ? t('research.hideArchived') : t('research.showArchived')}
             </Button>
           </div>
-          <Card style={{ padding: 0 }}>
+          {projects.length > 0 && <Card style={{ padding: 0 }}>
             {projects.map((p, i) => {
               const archived = p.status === 'archived';
               return (
@@ -163,7 +170,7 @@ export default function ResearchPage() {
                 </div>
               );
             })}
-          </Card>
+          </Card>}
         </>
       )}
     </div>

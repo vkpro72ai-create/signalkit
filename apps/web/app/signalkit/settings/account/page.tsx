@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { spacing, typography, border } from '@signalkit/ui';
 import { Badge, Button, Card, ErrorState, LoadingState, PageHeader, palette } from '../../../../components/ui';
 import { useT } from '../../../../lib/i18n';
@@ -89,6 +90,10 @@ export default function AccountSettingsPage() {
 
   return (
     <div style={{ maxWidth: 720 }}>
+      <nav aria-label={t('nav.group.settings')} style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md, marginBottom: spacing.md }}>
+        <Link href="/signalkit/settings/language">{t('nav.language')}</Link>
+        <Link href="/signalkit/settings/llm">{t('nav.aiEngine')}</Link>
+      </nav>
       <PageHeader title={t('nav.account')} subtitle={me.user.email} />
 
       <Card style={{ marginBottom: spacing.xl }}>

@@ -71,6 +71,8 @@ export function MarketSelector({ market }: { market?: string }) {
 }
 
 function isActive(pathname: string, href: string): boolean {
+  if (href === '/signalkit/research' && /^\/signalkit\/(opportunities|sources|projects)(?:\/|$)/.test(pathname)) return true;
+  if (href === '/signalkit/packs' && pathname.startsWith('/signalkit/exports')) return true;
   return href === '/signalkit' ? pathname === '/signalkit' : pathname.startsWith(href);
 }
 
@@ -119,19 +121,7 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
       </div>
       <SidebarLink item={NAV_HOME} active={isActive(pathname, NAV_HOME.href)} onNavigate={onNavigate} />
       {NAV_GROUPS.map((group) => (
-        <div key={group.key} style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs, marginTop: spacing.sm }}>
-          <div
-            style={{
-              padding: `${spacing.sm}px ${spacing.md}px 0`,
-              fontSize: 11,
-              fontWeight: typography.weight.semibold,
-              letterSpacing: '0.06em',
-              textTransform: 'uppercase',
-              color: palette.subtle,
-            }}
-          >
-            {t(group.key)}
-          </div>
+        <div key={group.key} style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
           {group.items.map((item) => (
             <SidebarLink key={item.href} item={item} active={isActive(pathname, item.href)} onNavigate={onNavigate} />
           ))}
@@ -170,6 +160,7 @@ function Hamburger({ open, onClick }: { open: boolean; onClick: () => void }) {
 }
 
 function TopBar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { t } = useI18n();
   return (
     <header
       className="app-topbar"
@@ -188,12 +179,11 @@ function TopBar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, minWidth: 0 }}>
         <Hamburger open={open} onClick={onToggle} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: spacing.lg, flexWrap: 'wrap', minWidth: 0 }}>
-          <ProjectSwitcher />
-          <MarketSelector />
-        </div>
       </div>
-      <LanguageSwitcher />
+      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
+        <LanguageSwitcher />
+        <Link href="/signalkit/settings/account">{t('nav.account')}</Link>
+      </div>
     </header>
   );
 }
