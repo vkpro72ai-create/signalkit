@@ -42,6 +42,7 @@ function makePrisma() {
     where.docType.in.map((docType) => ({ id: `interim-${docType}-${interimDocSeq++}` })),
   );
   const stepUpsert = vi.fn().mockResolvedValue({});
+  const stepFindMany = vi.fn().mockResolvedValue([]);
   const jobCreate = vi.fn().mockResolvedValue({ id: 'job1' });
   const jobUpdate = vi.fn().mockResolvedValue({});
   const jobFindUnique = vi.fn().mockResolvedValue(null);
@@ -64,16 +65,37 @@ function makePrisma() {
     qualityGateResult: { create: gateCreate, findMany: vi.fn().mockResolvedValue([]) },
     ventureThesis: { findFirst: vi.fn().mockResolvedValue(null) },
     buildBlueprint: { deleteMany: vi.fn().mockResolvedValue({}), create: vi.fn().mockResolvedValue({ id: 'bp1' }) },
-    productPackGenerationStep: { upsert: stepUpsert },
+    productPackGenerationStep: { upsert: stepUpsert, findMany: stepFindMany },
     productPackGenerationJob: { create: jobCreate, update: jobUpdate, findUnique: jobFindUnique },
     $transaction: vi.fn(async (cb: (tx: typeof tx) => Promise<unknown>) => cb(tx)),
   } as unknown as PrismaService;
-  return { prisma, docCreate, docCreateMany, gateCreate, packUpdate, tx, interimDocCreateMany, interimDocFindMany, stepUpsert, jobCreate, jobUpdate, jobFindUnique };
+  return { prisma, docCreate, docCreateMany, gateCreate, packUpdate, tx, interimDocCreateMany, interimDocFindMany, stepUpsert, stepFindMany, jobCreate, jobUpdate, jobFindUnique };
+}
+
+interface SavedDocument {
+  docType: (typeof PRODUCT_PACK_V2_SECTIONS)[number]['key'];
+  body: string;
+  title: string;
+  metadata: {
+    layer: string;
+    pack: { packType: string };
+    packMetadata: {
+      packTitle: string;
+      executionHandoff: {
+        qiraBacklogDraft: { projectTitle: string; epics: Array<{ title: string; tasks: Array<{ title: string }> }> };
+        aiAgentPromptBundleDraft: Array<{ promptBody: string }>;
+      };
+      qualityGates: Record<string, string>;
+    };
+    document: { scorecard: unknown[]; beforeAfterUpgradeTable: unknown[] };
+    originalModelDocumentIdentity?: { type: string; title: string } | null;
+    documentIdentityDuplicateDetected?: boolean;
+  };
 }
 
 /** Helper: the rows passed to the single createMany() call in a V2 test, or [] if it wasn't called. */
-function createdDocRows(docCreateMany: ReturnType<typeof vi.fn>): Array<Record<string, any>> {
-  const call = docCreateMany.mock.calls.at(-1) as [{ data: Array<Record<string, any>> }] | undefined;
+function createdDocRows(docCreateMany: ReturnType<typeof vi.fn>): SavedDocument[] {
+  const call = docCreateMany.mock.calls.at(-1) as [{ data: SavedDocument[] }] | undefined;
   return call ? call[0].data : [];
 }
 
@@ -517,7 +539,7 @@ describe('PackService', () => {
     expect(packMetadata.executionHandoff.aiAgentPromptBundleDraft[0].promptBody).toContain('Acceptance:');
     expect(packMetadata.executionHandoff.aiAgentPromptBundleDraft[0].promptBody).toContain('Tests:');
     expect(packMetadata.executionHandoff.aiAgentPromptBundleDraft[0].promptBody).toContain('Final report:');
-    expect((out.pack as Record<string, any>).metadata.packTitle).toBe('Build-Ready Product Pack');
+    expect(out.pack).toHaveProperty('metadata.packTitle', 'Build-Ready Product Pack');
   });
 
   it('carries a deterministic summary of completed steps into later steps prompts (sequential, not parallel)', async () => {
@@ -647,7 +669,7 @@ describe('PackService', () => {
     // both explicitly specified in the prompt. Since the prompt also asks
     // for documents in the same order as the section list, an exact count
     // match is a safe positional fallback instead of failing the step.
-    const { prisma, docCreateMany, gateCreate } = makePrisma();
+    const { prisma, docCreateMany } = makePrisma();
     const routerRun = vi.fn();
     for (const step of PRODUCT_PACK_V2_STEPS) {
       const payload = makeStepPayload(step);
@@ -717,7 +739,7 @@ describe('PackService', () => {
     expect(packMetadata.packTitle).toBe('Build-Ready Product Pack');
     expect(packMetadata.qualityGates.evidenceGate).toBe('starter_hypothesis');
     expect(packMetadata.qualityGates.structureGate).toBe('complete');
-    expect((out.pack as Record<string, any>).metadata.qualityGates.evidenceGate).toBe('starter_hypothesis');
+    expect(out.pack).toHaveProperty('metadata.qualityGates.evidenceGate', 'starter_hypothesis');
   });
 
   it('returns a visible LLM failure and does not create a fake fallback pack for useLlm=true', async () => {
@@ -1139,7 +1161,6 @@ describe('PackService — canonical document type enforcement (Product Pack v2 s
     // "type" field. Both documents keep their correct, distinct types here
     // — this only reproduces if the Cyrillic-stripping bug resurfaces.
     const { prisma, docCreateMany } = makePrisma();
-    const buildProductStep = PRODUCT_PACK_V2_STEPS.find((s) => s.id === 'build_product')!;
     const routerRun = vi.fn();
     for (const step of PRODUCT_PACK_V2_STEPS) {
       if (step.id === 'build_product') {
@@ -1308,13 +1329,13 @@ describe('PackService.generateV2ForJob — per-step progress tracking + staged a
     expect(result.allStepsCompleted).toBe(true);
     // One interim createMany() per step, each scoped to that step's own documents.
     expect(interimDocCreateMany).toHaveBeenCalledTimes(PRODUCT_PACK_V2_STEPS.length);
-    const bcgInterimCall = interimDocCreateMany.mock.calls.find((call: any) =>
+    const bcgInterimCall = interimDocCreateMany.mock.calls.find((call) =>
       (call[0].data as Array<{ docType: string }>).some((row) => row.docType === 'bcg_opportunity_evaluation_star_upgrade'),
     );
     expect(bcgInterimCall).toBeDefined();
 
     // Every step got a "running" upsert then a "completed" upsert (2 calls each, none left pending).
-    const completedCalls = stepUpsert.mock.calls.filter((call: any) => call[0].create.status === 'completed' || call[0].update.status === 'completed');
+    const completedCalls = stepUpsert.mock.calls.filter(([args]) => args.create.status === 'completed' || args.update.status === 'completed');
     expect(completedCalls).toHaveLength(PRODUCT_PACK_V2_STEPS.length);
     for (const call of completedCalls) {
       const patch = call[0].update;
@@ -1334,7 +1355,7 @@ describe('PackService.generateV2ForJob — per-step progress tracking + staged a
 
     await svc.generateV2ForJob(JOB_SHAPE);
 
-    const bcgCompleted = stepUpsert.mock.calls.find((call: any) => call[0].where.jobId_stepKey.stepKey === 'bcg_star_evaluation' && call[0].update.status === 'completed');
+    const bcgCompleted = stepUpsert.mock.calls.find(([args]) => args.where.jobId_stepKey.stepKey === 'bcg_star_evaluation' && args.update.status === 'completed');
     expect(bcgCompleted).toBeDefined();
     expect(bcgCompleted![0].update.attemptCount).toBe(1);
     expect(bcgCompleted![0].update.repairCount).toBe(0);
@@ -1352,7 +1373,7 @@ describe('PackService.generateV2ForJob — per-step progress tracking + staged a
 
     await svc.generateV2ForJob(JOB_SHAPE);
 
-    const firstStepCompleted = stepUpsert.mock.calls.find((call: any) => call[0].where.jobId_stepKey.stepKey === firstStep!.id && call[0].update.status === 'completed');
+    const firstStepCompleted = stepUpsert.mock.calls.find(([args]) => args.where.jobId_stepKey.stepKey === firstStep!.id && args.update.status === 'completed');
     expect(firstStepCompleted![0].update.attemptCount).toBe(2);
     expect(firstStepCompleted![0].update.repairCount).toBe(1);
   });
@@ -1370,7 +1391,7 @@ describe('PackService.generateV2ForJob — per-step progress tracking + staged a
       response: expect.objectContaining({ code: 'product_pack_v2_output_truncated' }),
     });
 
-    const failedCall = stepUpsert.mock.calls.find((call: any) => call[0].where.jobId_stepKey.stepKey === firstStep.id && call[0].update.status === 'failed');
+    const failedCall = stepUpsert.mock.calls.find(([args]) => args.where.jobId_stepKey.stepKey === firstStep.id && args.update.status === 'failed');
     expect(failedCall).toBeDefined();
     expect(failedCall![0].update.errorCode).toBeTruthy();
     expect(failedCall![0].update.errorReason).toBeTruthy();
@@ -1410,12 +1431,12 @@ describe('PackService.generateV2ForJob — per-step progress tracking + staged a
   });
 
   it('resume: reuses the already-completed step(s) from persisted payloads and only re-runs the remaining steps', async () => {
-    const { prisma } = makePrisma();
+    const { prisma, stepFindMany } = makePrisma();
     // First step (vision) is already completed with a resumable payload; the rest are pending.
     const visionStep = PRODUCT_PACK_V2_STEPS[0]!;
     const visionPayload = makeStepPayload(visionStep) as { documents: unknown[] } & Record<string, unknown>;
     const { documents: visionDocs, ...visionExtra } = visionPayload;
-    (prisma.productPackGenerationStep as any).findMany = vi.fn().mockResolvedValue([
+    stepFindMany.mockResolvedValue([
       {
         stepKey: visionStep.id,
         status: 'completed',
@@ -1443,8 +1464,8 @@ describe('PackService.generateV2ForJob — per-step progress tracking + staged a
   });
 
   it('resume: refuses when a completed step has no resumable payload (must regenerate instead)', async () => {
-    const { prisma } = makePrisma();
-    (prisma.productPackGenerationStep as any).findMany = vi.fn().mockResolvedValue([
+    const { prisma, stepFindMany } = makePrisma();
+    stepFindMany.mockResolvedValue([
       { stepKey: PRODUCT_PACK_V2_STEPS[0]!.id, status: 'completed', metadata: { resumePayloadOmitted: true } },
     ]);
     const { router } = makeRouter(vi.fn());

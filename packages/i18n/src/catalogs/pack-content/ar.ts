@@ -285,4 +285,8 @@ export const ar: Partial<Record<PackContentKey, string>> = {
   'export.pdf_type_full_pack': 'حزمة مستندات المنتج الكاملة',
   'export.pdf_type_client_agency': 'تصدير جاهز للعميل',
   'export.pdf_page_of': 'صفحة {current} من {total}',
+  'export.pdf_scorecard_status': 'الحالة',
+  'export.pdf_scorecard_passed': 'ناجح',
+  'export.pdf_scorecard_warnings': 'تحذيرات',
+  'export.pdf_scorecard_failed': 'فاشل',
 };

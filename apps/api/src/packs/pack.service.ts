@@ -164,17 +164,6 @@ interface ProductPackV2BcgDocument extends ProductPackV2Document {
   finalBcgVerdict: ProductPackV2BcgVerdict;
 }
 
-const BCG_SCORECARD_DIMENSIONS = [
-  'Market growth', 'Urgency of problem', 'Buyer/user willingness to pay', 'Competitive gap',
-  'Differentiation', 'Distribution access', 'Retention / switching cost', 'Monetization strength',
-  'Defensibility / moat', 'Evidence confidence', 'Venture scale potential', 'Execution feasibility',
-] as const;
-
-const BCG_UPGRADE_TABLE_DIMENSIONS = [
-  'Market growth', 'Competitive position', 'Distribution', 'Retention', 'Monetization',
-  'Moat', 'Evidence confidence', 'Venture scale', 'Execution feasibility',
-] as const;
-
 const BCG_POSITIONS = ['Star', 'Question Mark', 'Cash Cow', 'Dog'] as const;
 
 interface ProductPackV2QiraTask {

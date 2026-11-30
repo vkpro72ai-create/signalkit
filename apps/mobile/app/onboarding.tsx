@@ -85,8 +85,6 @@ const LANGUAGES = [
 // ─── Welcome hero visual ──────────────────────────────────────────────────────
 
 function HeroVisual() {
-  const DOT_COLS = 7;
-  const DOT_ROWS = 4;
   const scores = [
     [0.9, 0.4, 0.7, 0.2, 0.8, 0.5, 0.3],
     [0.3, 0.8, 0.5, 0.9, 0.4, 0.7, 0.6],
@@ -223,25 +221,6 @@ function SelectCard({ label, selected, onPress }: { label: string; selected: boo
   );
 }
 
-function OptionChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => ({
-        paddingVertical: 11, paddingHorizontal: 16,
-        borderRadius: tk.radius.sm, borderWidth: 1.5,
-        borderColor: selected ? tk.color.brand : tk.color.border,
-        backgroundColor: selected ? tk.color.brandBg : tk.color.surface,
-        opacity: pressed ? 0.8 : 1,
-      })}
-    >
-      <Text style={{ fontSize: 14, fontWeight: selected ? '700' : '500', color: selected ? tk.color.brand : tk.color.ink }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 type Step = 'welcome' | 'role' | 'goal' | 'market' | 'verticals' | 'language' | 'account';
@@ -265,10 +244,19 @@ export default function Onboarding() {
   function back() { if (stepIdx > 0) setStepIdx((i) => i - 1); }
 
   function toggleGoal(id: Goal) {
-    setGoals((prev) => { const n = new Set(prev); n.has(id) ? (n.size > 1 && n.delete(id)) : n.add(id); return n; });
+    setGoals((prev) => {
+      const n = new Set(prev);
+      if (!n.has(id)) n.add(id);
+      else if (n.size > 1) n.delete(id);
+      return n;
+    });
   }
   function toggleVertical(id: string) {
-    setVerticals((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setVerticals((prev) => {
+      const n = new Set(prev);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
   }
 
   async function finish() {

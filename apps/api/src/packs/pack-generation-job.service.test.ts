@@ -18,7 +18,11 @@ function makePrisma() {
   return { prisma, jobCreate, jobUpdate, jobFindUnique, jobFindFirst, stepCreateMany };
 }
 
-function makePackService(overrides: Partial<PackService> = {}) {
+function mockQueuedJob(service: PackGenerationJobService) {
+  vi.spyOn(service, 'getJob').mockImplementation(vi.fn().mockResolvedValue({ id: 'job1', packId: 'pk1', status: 'queued', steps: [] }));
+}
+
+function makePackService(overrides: Partial<Record<'createPackShellForJob' | 'generateV2ForJob', ReturnType<typeof vi.fn>>> = {}) {
   const createPackShellForJob = vi.fn().mockResolvedValue({
     pack: { id: 'pk1' },
     projectId: 'p1',
@@ -54,10 +58,10 @@ describe('PackGenerationJobService.create — returns quickly, does not await th
       await pipelinePromise; // never resolves during this test
       return { pack: { id: 'pk1' }, documentCount: 0, qualityGate: { status: 'passed' }, allStepsCompleted: true };
     });
-    const { packService } = makePackService({ generateV2ForJob } as any);
+    const { packService } = makePackService({ generateV2ForJob });
     jobFindUnique.mockResolvedValue({ id: 'job1', workspaceId: 'w1', nicheId: 'n1', packId: 'pk1', depth: 'quick_opportunity', verticalTemplate: 'b2b_saas', language: null });
     const service = new PackGenerationJobService(prisma, packService);
-    (service as any).getJob = vi.fn().mockResolvedValue({ id: 'job1', packId: 'pk1', status: 'queued', steps: [] });
+    mockQueuedJob(service);
     service.onModuleInit();
 
     const result = await service.create('w1', 'n1', { depth: 'quick_opportunity', vertical: 'b2b_saas', useLlm: true }, 'u1');
@@ -74,7 +78,7 @@ describe('PackGenerationJobService.create — returns quickly, does not await th
     const { packService } = makePackService();
     jobFindUnique.mockResolvedValue({ id: 'job1', workspaceId: 'w1', nicheId: 'n1', packId: 'pk1', depth: 'quick_opportunity', verticalTemplate: 'b2b_saas', language: null });
     const service = new PackGenerationJobService(prisma, packService);
-    (service as any).getJob = vi.fn().mockResolvedValue({ id: 'job1', packId: 'pk1', status: 'queued', steps: [] });
+    mockQueuedJob(service);
     service.onModuleInit();
 
     await service.create('w1', 'n1', { depth: 'quick_opportunity', vertical: 'b2b_saas', useLlm: true }, 'u1');
@@ -109,7 +113,7 @@ describe('PackGenerationJobService.create — strong_model generation mode', () 
     const { packService, createPackShellForJob } = makePackService();
     jobFindUnique.mockResolvedValue(null);
     const service = new PackGenerationJobService(prisma, packService);
-    (service as any).getJob = vi.fn().mockResolvedValue({ id: 'job1', packId: 'pk1', status: 'queued', steps: [] });
+    mockQueuedJob(service);
 
     await service.create('w1', 'n1', { depth: 'quick_opportunity', vertical: 'b2b_saas', useLlm: true }, 'u1');
 
@@ -140,7 +144,7 @@ describe('PackGenerationJobService.process — job lifecycle + buildReady', () =
       generateV2ForJob: vi.fn().mockResolvedValue({
         pack: { id: 'pk1' }, documentCount: 8, qualityGate: { status: 'failed' }, allStepsCompleted: false,
       }),
-    } as any);
+    });
     const service = new PackGenerationJobService(prisma, packService);
 
     await service.process('job1');
@@ -156,7 +160,7 @@ describe('PackGenerationJobService.process — job lifecycle + buildReady', () =
     const { BadRequestException } = await import('@nestjs/common');
     const { packService } = makePackService({
       generateV2ForJob: vi.fn().mockRejectedValue(new BadRequestException({ code: 'product_pack_bcg_step_failed', message: 'BCG failed after repair.' })),
-    } as any);
+    });
     const service = new PackGenerationJobService(prisma, packService);
 
     await service.process('job1');
@@ -189,7 +193,7 @@ describe('PackGenerationJobService.process — job lifecycle + buildReady', () =
       generateV2ForJob: vi.fn().mockResolvedValue({
         pack: { id: 'pk1' }, documentCount: PRODUCT_PACK_V2_SECTIONS.length, qualityGate: { status: 'failed' }, allStepsCompleted: true,
       }),
-    } as any);
+    });
     const service = new PackGenerationJobService(prisma, packService);
 
     await service.process('job1');
@@ -229,8 +233,8 @@ describe('PackGenerationJobService.retry — in-place resume from the failed ste
     const { prisma, stepUpdateMany, jobUpdate } = makeRetryPrisma(job);
     const { packService } = makePackService();
     const service = new PackGenerationJobService(prisma, packService);
-    const processSpy = vi.spyOn(service as any, 'process').mockResolvedValue(undefined);
-    (service as any).getJob = vi.fn().mockResolvedValue({ id: 'job1', packId: 'pk1', status: 'queued', steps: [] });
+    const processSpy = vi.spyOn(service, 'process').mockResolvedValue(undefined);
+    mockQueuedJob(service);
 
     await service.retry('w1', 'job1');
 

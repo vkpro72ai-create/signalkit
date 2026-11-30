@@ -285,4 +285,8 @@ export const tr: Partial<Record<PackContentKey, string>> = {
   'export.pdf_type_full_pack': 'Tam Ürün Doküman Paketi',
   'export.pdf_type_client_agency': 'Müşteriye Hazır Dışa Aktarım',
   'export.pdf_page_of': 'Sayfa {current} / {total}',
+  'export.pdf_scorecard_status': 'Durum',
+  'export.pdf_scorecard_passed': 'Başarılı',
+  'export.pdf_scorecard_warnings': 'Uyarılar',
+  'export.pdf_scorecard_failed': 'Başarısız',
 };

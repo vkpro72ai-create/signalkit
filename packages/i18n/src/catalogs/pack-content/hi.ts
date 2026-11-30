@@ -285,4 +285,8 @@ export const hi: Partial<Record<PackContentKey, string>> = {
   'export.pdf_type_full_pack': 'पूर्ण उत्पाद दस्तावेज़ पैक',
   'export.pdf_type_client_agency': 'क्लाइंट के लिए तैयार निर्यात',
   'export.pdf_page_of': 'पृष्ठ {current} / {total}',
+  'export.pdf_scorecard_status': 'स्थिति',
+  'export.pdf_scorecard_passed': 'सफल',
+  'export.pdf_scorecard_warnings': 'चेतावनियाँ',
+  'export.pdf_scorecard_failed': 'विफल',
 };
