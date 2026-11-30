@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsOptional, IsString, MinLength } from 'class-validator';
-import { MARKET_SCOPES, type MarketScope } from '@signalkit/shared';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, MinLength } from 'class-validator';
+import { MARKET_SCOPES, SUPPORTED_LOCALES, type LocaleCode, type MarketScope } from '@signalkit/shared';
 
 const SCOPES = MARKET_SCOPES as readonly string[];
 
@@ -50,4 +50,18 @@ export class SetProjectArchivedDto {
   @ApiProperty({ description: 'true to archive (hide from the default list), false to reactivate' })
   @IsBoolean()
   archived!: boolean;
+}
+
+export class TranslateResearchBriefDto {
+  @IsIn(SUPPORTED_LOCALES)
+  locale!: LocaleCode;
+
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
+  revision!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(80)
+  part!: number;
 }

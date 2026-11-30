@@ -295,6 +295,12 @@ function OpportunitiesPageInner() {
         }
       />
 
+      {state === 'ready' && project && (
+        <p style={{ margin: `0 0 ${spacing.md}px`, color: palette.subtle }}>
+          <Link href={`/signalkit/research/${project.id}`}>{locale === 'ru' ? 'Бриф исследования' : 'Research brief'} · {project.name}</Link>
+        </p>
+      )}
+
       {error && (
         <Card style={{ marginBottom: spacing.lg }}>
           <div style={{ fontWeight: typography.weight.semibold, marginBottom: spacing.xs }}>Discovery error</div>

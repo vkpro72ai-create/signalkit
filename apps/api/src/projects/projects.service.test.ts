@@ -49,6 +49,16 @@ describe('ProjectsService.delete', () => {
 });
 
 describe('ProjectsService.listForWorkspace', () => {
+  it('does not load brief descriptions for compact lists', async () => {
+    const { svc, prisma } = makeService();
+    await svc.listSummaries('ws1');
+    expect(prisma.project.findMany).toHaveBeenCalledWith({
+      where: { workspaceId: 'ws1', status: { not: 'archived' } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, name: true, status: true, marketScope: true, targetCountry: true, createdAt: true },
+    });
+  });
+
   it('excludes archived projects by default', async () => {
     const { svc, prisma } = makeService();
     await svc.listForWorkspace('ws1');
