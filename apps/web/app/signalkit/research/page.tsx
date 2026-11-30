@@ -141,7 +141,7 @@ export default function ResearchPage() {
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: typography.weight.medium }}>{p.name}</div>
+                    <Link href={`/signalkit/research/${p.id}`} style={{ fontWeight: typography.weight.medium, overflowWrap: 'anywhere' }}>{p.name}</Link>
                     <div style={{ color: palette.subtle, fontSize: typography.size.xs, marginTop: 2 }}>
                       {t(statusLabelKey(p.status))} · {p.marketScope.replace(/_/g, ' ')}{p.targetCountry ? ` · ${p.targetCountry}` : ''}
                     </div>

@@ -58,6 +58,14 @@ export class ProjectsService {
     });
   }
 
+  listSummaries(workspaceId: string, opts: { includeArchived?: boolean } = {}) {
+    return this.prisma.project.findMany({
+      where: opts.includeArchived ? { workspaceId } : { workspaceId, status: { not: 'archived' } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, name: true, status: true, marketScope: true, targetCountry: true, createdAt: true },
+    });
+  }
+
   async getById(workspaceId: string, id: string) {
     const project = await this.prisma.project.findFirst({ where: { id, workspaceId } });
     if (!project) {

@@ -3,6 +3,8 @@
  * login. Server stays the single source of truth; this never imports server-only
  * packages (e.g. @signalkit/llm pulls node:crypto and must not reach the browser).
  */
+import type { LocaleCode, ResearchBriefTranslation, ResearchBriefView } from '@signalkit/shared';
+
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL?.trim() || '';
 
 function authHeaders(): Record<string, string> {
@@ -87,7 +89,6 @@ export async function firstWorkspaceId(): Promise<string | null> {
 export interface ProjectView {
   id: string;
   name: string;
-  goal: string;
   status: string;
   marketScope: string;
   targetCountry: string | null;
@@ -111,7 +112,11 @@ export const workspaceApi = {
       slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
     }),
   listProjects: (workspaceId: string, opts?: { includeArchived?: boolean }) =>
-    apiGet<ProjectView[]>(`/workspaces/${workspaceId}/projects${opts?.includeArchived ? '?includeArchived=true' : ''}`),
+    apiGet<ProjectView[]>(`/workspaces/${workspaceId}/projects?view=compact${opts?.includeArchived ? '&includeArchived=true' : ''}`),
+  getBrief: (workspaceId: string, projectId: string) =>
+    apiGet<ResearchBriefView>(`/workspaces/${workspaceId}/projects/${projectId}/brief`),
+  translateBrief: (workspaceId: string, projectId: string, input: { locale: LocaleCode; revision: string; part: number }) =>
+    apiPost<ResearchBriefTranslation>(`/workspaces/${workspaceId}/projects/${projectId}/brief/translation`, input),
   createProject: (workspaceId: string, name: string, goal?: string) =>
     apiPost<ProjectView>(`/workspaces/${workspaceId}/projects`, { name, goal, marketScope: 'global' }),
   archiveProject: (workspaceId: string, id: string, archived: boolean) =>

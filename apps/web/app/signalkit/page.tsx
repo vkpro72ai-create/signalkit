@@ -85,10 +85,17 @@ export default function SignalKitHome() {
           <Link href="/signalkit/research">{tr('Все исследования', 'All research')}</Link>
         </div>
         <Card>
-          {projects.length ? projects.map((p) => <div key={p.id} style={{ paddingBlock: 9 }}>
-            <Link href={`/signalkit/opportunities?project=${p.id}`}>{p.name}</Link>
-            {p.goal && <p style={{ color: palette.subtle, marginBlock: '4px 0' }}>{p.goal}</p>}
-          </div>) : <span style={{ color: palette.subtle }}>{tr('Здесь появится первое исследование.', 'Your first research will appear here.')}</span>}
+          {projects.length ? projects.map((p, i) => <Link key={p.id} href={`/signalkit/research/${p.id}`}
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingBlock: 12, borderTop: i ? `1px solid ${palette.line}` : undefined, textDecoration: 'none' }}>
+            <span style={{ minWidth: 0 }}>
+              <strong style={{ display: 'block', color: palette.ink, overflowWrap: 'anywhere' }}>{p.name}</strong>
+              <span style={{ color: palette.subtle, fontSize: 13 }}>
+                {t(p.status === 'draft' ? 'research.status.draft' : p.status === 'archived' ? 'research.status.archived' : 'research.status.active')}
+                {p.targetCountry ? ` · ${p.targetCountry}` : ''}
+              </span>
+            </span>
+            <span aria-hidden="true" style={{ color: palette.subtle, fontSize: 13 }}>{tr('Открыть', 'Open')} →</span>
+          </Link>) : <span style={{ color: palette.subtle }}>{tr('Здесь появится первое исследование.', 'Your first research will appear here.')}</span>}
         </Card>
       </section>
     </>}
