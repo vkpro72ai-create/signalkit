@@ -33,6 +33,12 @@ export const SUPPORTED_LOCALES: readonly LocaleCode[] = [
 
 export const DEFAULT_LOCALE: LocaleCode = 'en';
 
+/** Resolve ordered output preferences; the market/source language is not a preference. */
+export function resolveOutputLocale(...candidates: (string | null | undefined)[]): LocaleCode {
+  return candidates.find((value): value is LocaleCode => SUPPORTED_LOCALES.includes(value as LocaleCode)) ??
+    DEFAULT_LOCALE;
+}
+
 /** Locales that render right-to-left. */
 export const RTL_LOCALES: readonly LocaleCode[] = ['ar'] as const;
 

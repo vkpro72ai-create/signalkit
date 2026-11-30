@@ -20,3 +20,4 @@ export * from './export.js';
 export * from './billing.js';
 export * from './api.js';
 export * from './self-improvement.js';
+export * from './reference-expansion.js';

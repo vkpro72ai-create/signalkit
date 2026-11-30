@@ -3,12 +3,13 @@
 import { Suspense, useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { SemanticColor } from '@signalkit/ui';
+import { LOCALE_LANGUAGE_NAMES, resolveOutputLocale } from '@signalkit/shared';
 import {
   PageHeader, Card, Badge, Button, EmptyState, LoadingState, ErrorState,
 } from '../../../components/ui';
 import { useT } from '../../../lib/i18n';
 import {
-  API_BASE, apiGet, apiPost, firstWorkspaceId,
+  API_BASE, apiGet, apiPost, firstWorkspaceId, packListApi,
   EXPORT_TYPES, ROLE_BRIEF_TYPES,
   type ExportJobView, type CreateExportInput,
 } from '../../../lib/api';
@@ -37,7 +38,6 @@ interface ManifestView {
   fileList: { path: string; bytes: number }[];
 }
 
-const LOCALE_OPTIONS = ['en', 'ru', 'tr', 'de', 'es', 'fr', 'pt', 'ar', 'hi', 'id'];
 const EXPORT_CATEGORIES = [
   { id: 'pdf', label: 'PDF' },
   { id: 'bundle', label: 'Bundles' },
@@ -262,7 +262,6 @@ function ExportsPageInner() {
   // Form state
   const [selectedType, setSelectedType] = useState<string>('markdown_zip');
   const [selectedRole, setSelectedRole] = useState<string>('');
-  const [selectedLang, setSelectedLang] = useState('en');
   const [applyBranding, setApplyBranding] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
@@ -274,6 +273,7 @@ function ExportsPageInner() {
   const [category, setCategory] = useState<string>('pdf');
 
   const selectedExportType = EXPORT_TYPES.find((e) => e.id === selectedType);
+  const selectedLang = resolveOutputLocale(packs.find((item) => item.id === selectedPackId)?.primaryLanguage);
 
   const loadData = useCallback(async () => {
     try {
@@ -282,14 +282,7 @@ function ExportsPageInner() {
       if (!ws) { setLoadError('No workspace found'); return; }
       setWorkspaceId(ws);
 
-      const allPacks: PackSummary[] = [];
-      try {
-        const niches = await apiGet<{ id: string }[]>(`/workspaces/${ws}/niches`);
-        for (const niche of niches.slice(0, 5)) {
-          const ps = await apiGet<PackSummary[]>(`/workspaces/${ws}/niches/${niche.id}/packs`);
-          allPacks.push(...ps);
-        }
-      } catch {/* no niches yet */}
+      const allPacks: PackSummary[] = await packListApi.listForWorkspace(ws);
 
       setPacks(allPacks);
       // Preselect from URL ?packId= param; fall back to first pack
@@ -299,7 +292,7 @@ function ExportsPageInner() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [preselectedPackId]);
 
   const loadJobs = useCallback(async () => {
     if (!workspaceId || !selectedPackId) return;
@@ -427,15 +420,7 @@ function ExportsPageInner() {
             {/* Language */}
             <div style={{ marginBottom: 14 }}>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#888', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.6 }}>Output Language</label>
-              <select
-                value={selectedLang}
-                onChange={(e) => setSelectedLang(e.target.value)}
-                style={{ width: '100%', padding: '7px 10px', border: '1.5px solid #ddd', borderRadius: 4, fontSize: 12 }}
-              >
-                {LOCALE_OPTIONS.map((l) => (
-                  <option key={l} value={l}>{l.toUpperCase()}</option>
-                ))}
-              </select>
+              <span>{selectedLang === 'ru' ? 'Русский' : LOCALE_LANGUAGE_NAMES[selectedLang]}</span>
             </div>
 
             {/* White-label */}

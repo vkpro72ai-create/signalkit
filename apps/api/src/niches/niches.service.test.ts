@@ -36,6 +36,7 @@ function makeDeps(signals: unknown[], projectOverrides: Record<string, unknown> 
       update: projectUpdate,
     },
     trendSignal: { findMany: vi.fn().mockResolvedValue(signals) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue({ defaultDocumentLanguage: 'ru', interfaceLocale: 'ru' }) },
     niche: {
       deleteMany: nicheDeleteMany,
       create: nicheCreate,
@@ -215,19 +216,23 @@ describe('NichesService', () => {
     });
   });
 
-  it('refuses to re-run discovery on a project with existing niches unless confirmReplace is set', async () => {
+  it('appends a new discovery even for legacy clients supplying confirmReplace', async () => {
     const { prisma, evidence, router } = makeDeps([]);
     (prisma.niche.count as ReturnType<typeof vi.fn>).mockResolvedValue(3);
 
-    await expect(new NichesService(prisma, evidence, router).discover('w1', 'p1')).rejects.toMatchObject({
-      response: { code: 'existing_niches_require_confirmation', existingNicheCount: 3 },
-    });
-    expect(router.run).not.toHaveBeenCalled();
+    const svc = new NichesService(prisma, evidence, router);
+    await svc.discover('w1', 'p1');
+    await svc.discover('w1', 'p1', { confirmReplace: true });
+    expect(router.run).toHaveBeenCalledTimes(2);
+    expect(prisma.niche.create).toHaveBeenCalledTimes(2);
     expect(prisma.niche.deleteMany).not.toHaveBeenCalled();
+  });
 
-    await new NichesService(prisma, evidence, router).discover('w1', 'p1', { confirmReplace: true });
-    expect(router.run).toHaveBeenCalledTimes(1);
-    expect(prisma.niche.deleteMany).toHaveBeenCalledWith({ where: { projectId: 'p1' } });
+  it('keeps the output language independent of the source market', async () => {
+    const { prisma, evidence, router } = makeDeps([]);
+    await new NichesService(prisma, evidence, router).discover('w1', 'p1', {}, 'u1');
+    expect(router.run.mock.calls[0]![0].contract).toMatchObject({ outputLanguage: 'ru', marketLanguage: 'tr' });
+    expect(prisma.niche.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ language: 'ru' }) }));
   });
 
   it('anchors discovery on the project goal with a prominent, labeled block', async () => {
@@ -353,10 +358,11 @@ describe('radarSummary', () => {
       .mockResolvedValueOnce(overrides.nicheCountTotal ?? 0)
       .mockResolvedValueOnce(overrides.nicheCountThisWeek ?? 0)
       .mockResolvedValueOnce(overrides.nicheCountPriorWeek ?? 0);
-    const nicheScoreFindMany = vi
+    const mean = (numbers?: number[]) => numbers?.length ? numbers.reduce((a, b) => a + b, 0) / numbers.length : null;
+    const nicheScoreAggregate = vi
       .fn()
-      .mockResolvedValueOnce((overrides.scoresThisWeek ?? []).map((confidenceValue) => ({ confidenceValue })))
-      .mockResolvedValueOnce((overrides.scoresPriorWeek ?? []).map((confidenceValue) => ({ confidenceValue })));
+      .mockResolvedValueOnce({ _avg: { confidenceValue: mean(overrides.scoresThisWeek) } })
+      .mockResolvedValueOnce({ _avg: { confidenceValue: mean(overrides.scoresPriorWeek) } });
     const nicheFindMany = vi
       .fn()
       .mockResolvedValueOnce(
@@ -365,14 +371,14 @@ describe('radarSummary', () => {
       .mockResolvedValueOnce(
         (overrides.latestVentureScaleScores ?? []).map((ventureScaleScore) => ({ ventureTheses: [{ ventureScaleScore }] })),
       );
-    const ventureThesisFindMany = vi
+    const ventureThesisAggregate = vi
       .fn()
-      .mockResolvedValueOnce((overrides.thesesThisWeek ?? []).map((ventureScaleScore) => ({ ventureScaleScore })))
-      .mockResolvedValueOnce((overrides.thesesPriorWeek ?? []).map((ventureScaleScore) => ({ ventureScaleScore })));
+      .mockResolvedValueOnce({ _avg: { ventureScaleScore: mean(overrides.thesesThisWeek) } })
+      .mockResolvedValueOnce({ _avg: { ventureScaleScore: mean(overrides.thesesPriorWeek) } });
     const prisma = {
       niche: { count: nicheCount, findMany: nicheFindMany },
-      nicheScore: { findMany: nicheScoreFindMany },
-      ventureThesis: { findMany: ventureThesisFindMany },
+      nicheScore: { aggregate: nicheScoreAggregate },
+      ventureThesis: { aggregate: ventureThesisAggregate },
       lLMUsageLog: { findFirst: vi.fn().mockResolvedValue(overrides.lastUsageAt ? { createdAt: overrides.lastUsageAt } : null) },
       workspaceSettings: { findUnique: vi.fn().mockResolvedValue({ aiEngineName: overrides.aiEngineName ?? null }) },
     } as unknown as PrismaService;

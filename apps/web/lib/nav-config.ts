@@ -20,33 +20,20 @@ export interface NavGroup {
 export const NAV_HOME: NavItem = { href: '/signalkit', key: 'nav.home' };
 
 /**
- * Grouped sidebar structure: Opportunities (search + shortlist) -> Projects
- * (committed projects, their document packs, and exports) -> Settings
- * (workspace-level config). Mirrors the actual pipeline stages instead of a
- * flat, undifferentiated list.
+ * Primary workspace navigation. Opportunities, evidence, exports and
+ * implementation details are contextual, not separate first-run choices.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
     key: 'nav.group.opportunities',
     items: [
       { href: '/signalkit/research', key: 'nav.research' },
-      { href: '/signalkit/opportunities', key: 'nav.opportunities' },
     ],
   },
   {
     key: 'nav.group.projects',
     items: [
-      { href: '/signalkit/projects', key: 'nav.projects' },
       { href: '/signalkit/packs', key: 'nav.packs' },
-      { href: '/signalkit/exports', key: 'nav.exports' },
-    ],
-  },
-  {
-    key: 'nav.group.settings',
-    items: [
-      { href: '/signalkit/settings/llm', key: 'nav.aiEngine' },
-      { href: '/signalkit/settings/language', key: 'nav.language' },
-      { href: '/signalkit/settings/account', key: 'nav.account' },
     ],
   },
 ];

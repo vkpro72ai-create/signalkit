@@ -1,5 +1,9 @@
 'use client';
 
+import { LOCALE_LANGUAGE_NAMES, SUPPORTED_LOCALES, resolveOutputLocale, type LocaleCode, type ReferenceExpansionView } from '@signalkit/shared';
+import { ReferenceExpansionPanel } from '../../../../components/reference-expansion-panel';
+import { rememberResearch } from '../../../../lib/research-selection';
+
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -27,6 +31,8 @@ import { apiGet, apiPost, firstWorkspaceId, packListApi, decisionApi, type PackL
 
 interface Dim { dimension: string; score: number; weight: number; explanation: string; assumptionBased: boolean }
 interface NicheDetail {
+  intakeMode?: string;
+  language?: string;
   id: string; projectId: string; title: string; oneLiner: string; problem: string; targetAudience: string;
   whyNow: string; useCases: string[]; competitors: string[]; monetization: string; mvpConcept: string; riskLevel: RiskLevel;
   scores: { totalScore: number; confidenceValue: number; confidenceLevel: string; explanation: string; breakdown: Dim[]; riskPenalties: { reason: string; penalty: number }[] }[];
@@ -188,6 +194,10 @@ export default function NicheDetailPage({ params }: { params: Promise<{ id: stri
   const [venture, setVenture] = useState<VentureThesisRow | null>(null);
   const [markets, setMarkets] = useState<MarketCompare | null>(null);
   const [packs, setPacks] = useState<PackListItem[]>([]);
+  const [reference, setReference] = useState<ReferenceExpansionView | null>(null);
+  const [referenceUnavailable, setReferenceUnavailable] = useState(false);
+  const [packLanguage, setPackLanguage] = useState<LocaleCode | undefined>();
+  const outputLanguage = packLanguage ?? locale;
   const [tab, setTab] = useState('overview');
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [busy, setBusy] = useState(false);
@@ -201,7 +211,17 @@ export default function NicheDetailPage({ params }: { params: Promise<{ id: stri
         const workspaceId = await firstWorkspaceId();
         setWs(workspaceId);
         if (!workspaceId) return setState('error');
-        setNiche(await apiGet<NicheDetail>(`/workspaces/${workspaceId}/niches/${id}`));
+        const row = await apiGet<NicheDetail>(`/workspaces/${workspaceId}/niches/${id}`);
+        setNiche(row);
+        rememberResearch(workspaceId, row.projectId);
+        setReference(null);
+        setReferenceUnavailable(false);
+        if (row.intakeMode === 'reference_expansion') {
+          setReference(await apiGet<ReferenceExpansionView>(`/workspaces/${workspaceId}/niches/${id}/reference-expansion`).catch(() => {
+            setReferenceUnavailable(true);
+            return null;
+          }));
+        }
         setScenarios(await apiGet<Scenarios>(`/workspaces/${workspaceId}/niches/${id}/scenarios`).catch(() => null));
         setVenture(await apiGet<VentureThesisRow>(`/workspaces/${workspaceId}/niches/${id}/venture-thesis`).catch(() => null));
         setPacks(await packListApi.listForNiche(workspaceId, id).catch(() => []));
@@ -243,7 +263,8 @@ export default function NicheDetailPage({ params }: { params: Promise<{ id: stri
       // right away, the pack page polls generation-status for progress.
       const res = await apiPost<{ packId: string; jobId: string; status: string }>(`/workspaces/${ws}/niches/${id}/generate-pack`, {
         depth: 'build_ready',
-        vertical: 'b2b_saas',
+        vertical: reference?.sources[0]?.kind === 'app_store' ? 'mobile_consumer_app' : 'b2b_saas',
+        language: outputLanguage,
         useLlm: true,
       });
       router.push(`/signalkit/packs/${res.packId}`);
@@ -257,6 +278,7 @@ export default function NicheDetailPage({ params }: { params: Promise<{ id: stri
   if (state === 'loading') return <LoadingState label={t('state.loading')} />;
   if (state === 'error' || !niche) return <ErrorState title={t('state.error.title')} body={t('state.error.body')} />;
   const score = niche.scores[0];
+  const matchingPack = packs.find((pack) => pack.primaryLanguage === outputLanguage);
 
   return (
     <div style={{ maxWidth: 980 }}>
@@ -272,8 +294,14 @@ export default function NicheDetailPage({ params }: { params: Promise<{ id: stri
             <Button variant="secondary" onClick={() => (venture ? setTab('venture') : void generateVentureThesis())} disabled={busy}>
               {venture ? l.openVentureThesis : l.generateVentureThesis}
             </Button>
-            {packs[0] ? (
-              <Link href={`/signalkit/packs/${packs[0].id}`} style={{ textDecoration: 'none' }}>
+            <label style={{ fontSize: typography.size.sm }}>
+              {uiLocale === 'ru' ? 'Язык пакета' : 'Pack language'}{' '}
+              <select value={outputLanguage} onChange={(e) => setPackLanguage(resolveOutputLocale(e.target.value))} disabled={busy}>
+                {SUPPORTED_LOCALES.map((key) => <option key={key} value={key}>{key === 'ru' ? 'Русский' : LOCALE_LANGUAGE_NAMES[key]}</option>)}
+              </select>
+            </label>
+            {matchingPack ? (
+              <Link href={`/signalkit/packs/${matchingPack.id}`} style={{ textDecoration: 'none' }}>
                 <Button>{l.openPack}</Button>
               </Link>
             ) : (
@@ -284,6 +312,9 @@ export default function NicheDetailPage({ params }: { params: Promise<{ id: stri
           </div>
         }
       />
+
+      {reference && <ReferenceExpansionPanel view={reference} />}
+      {referenceUnavailable && <p role="status">{uiLocale === 'ru' ? 'Подробный разбор временно недоступен. Черновик возможности сохранён.' : 'The reference report is unavailable. The opportunity draft is still saved.'}</p>}
 
       {actionError && (
         <Card style={{ marginBottom: spacing.lg }}>

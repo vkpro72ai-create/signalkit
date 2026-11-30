@@ -231,6 +231,7 @@ export const opportunityApi = {
 export interface PackListItem {
   id: string;
   title: string;
+  primaryLanguage: string;
   depth: string;
   status: string;
   documents: { id: string }[];

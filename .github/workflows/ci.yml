@@ -8,12 +8,22 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: signalkit_ci
+          POSTGRES_PASSWORD: signalkit_ci
+          POSTGRES_DB: signalkit_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U signalkit_ci -d signalkit_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - uses: actions/setup-node@v4
         with:
@@ -23,11 +33,44 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Prisma client
+        run: pnpm --filter @signalkit/api prisma:generate
+
       - name: Typecheck packages
         run: pnpm exec tsc -b
+
+      - name: Typecheck API
+        run: pnpm --filter @signalkit/api typecheck
 
       - name: Lint
         run: pnpm lint
 
       - name: Test
         run: pnpm test
+
+      - name: Verify migration and reference workflow
+        env:
+          DATABASE_URL: postgresql://signalkit_ci:signalkit_ci@127.0.0.1:5432/signalkit_ci
+          DIRECT_URL: postgresql://signalkit_ci:signalkit_ci@127.0.0.1:5432/signalkit_ci
+          SIGNALKIT_TEST_POSTGRES_URL: postgresql://signalkit_ci:signalkit_ci@127.0.0.1:5432/signalkit_ci
+        run: |
+          pnpm --filter @signalkit/api exec prisma migrate deploy
+          pnpm --filter @signalkit/api test src/niches/reference-expansion.integration.test.ts
+
+      - name: Smoke-test public App Store and website ingestion
+        continue-on-error: true
+        working-directory: apps/api
+        run: |
+          node --import tsx --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import reader from './src/niches/public-reference.ts';
+          for (const [url, kind] of [
+            ['https://apps.apple.com/us/app/id6746457626', 'app_store'],
+            ['https://www.mozilla.org/en-US/firefox/new/', 'website'],
+          ]) {
+            const page = reader.readReferencePage(await reader.fetchPublicReference(url));
+            assert.equal(page.kind, kind);
+            assert.ok(page.title && page.text.length >= 120, `Insufficient reference content for ${kind}`);
+            console.log(`Read ${kind}: ${page.title} (${page.text.length} characters)`);
+          }
+          JS

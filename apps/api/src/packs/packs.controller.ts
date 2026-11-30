@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { LocaleCode } from '@signalkit/shared';
+import { resolveOutputLocale } from '@signalkit/shared';
 import { RequirePermissions } from '../permissions/decorators/require-permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/auth.service';
@@ -32,7 +32,7 @@ export class PacksController {
     @Body() dto: GeneratePackDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    const opts = { depth: dto.depth, vertical: dto.vertical, language: dto.language as LocaleCode | undefined, useLlm: dto.useLlm };
+    const opts = { depth: dto.depth, vertical: dto.vertical, language: dto.language ? resolveOutputLocale(dto.language) : undefined, useLlm: dto.useLlm, requestedById: user.sub };
     if (!dto.useLlm) {
       return this.packs.generate(ws, nicheId, opts);
     }

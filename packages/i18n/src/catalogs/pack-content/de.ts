@@ -285,4 +285,8 @@ export const de: Partial<Record<PackContentKey, string>> = {
   'export.pdf_type_full_pack': 'Vollständiges Produktdokumentenpaket',
   'export.pdf_type_client_agency': 'Kundenfertiger Export',
   'export.pdf_page_of': 'Seite {current} von {total}',
+  'export.pdf_scorecard_status': 'Status',
+  'export.pdf_scorecard_passed': 'Bestanden',
+  'export.pdf_scorecard_warnings': 'Warnungen',
+  'export.pdf_scorecard_failed': 'Fehlgeschlagen',
 };

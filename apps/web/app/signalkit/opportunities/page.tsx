@@ -31,6 +31,7 @@ import {
   type ProjectView,
 } from '../../../lib/api';
 import { missingBriefFields, briefCompletedCount, isBriefComplete, resolveActiveProjectId, type BriefFieldId } from '../../../lib/discovery-brief';
+import { getRememberedResearch, rememberResearch } from '../../../lib/research-selection';
 
 const DIRECTION_OPTIONS = [
  'AI / Automation',
@@ -104,7 +105,6 @@ function OpportunitiesPageInner() {
   const [project, setProject] = useState<ProjectView | null>(null);
   const [opportunities, setOpportunities] = useState<GeneratedOpportunityCard[]>([]);
   const [busy, setBusy] = useState(false);
-  const [clearingRejected, setClearingRejected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastRun, setLastRun] = useState<AiRunMetadata | null>(null);
   const [direction, setDirection] = useState('');
@@ -112,7 +112,8 @@ function OpportunitiesPageInner() {
   const [audienceInput, setAudienceInput] = useState('');
   const [productFormat, setProductFormat] = useState('');
   const [riskTolerance, setRiskTolerance] = useState<'low' | 'medium' | 'high'>('medium');
-  const [language, setLanguage] = useState<string>(locale);
+  const [languageOverride, setLanguage] = useState<string | null>(null);
+  const language = languageOverride ?? locale;
   // No invented defaults: Investor lens starts off, not pre-checked.
   const [investorLens, setInvestorLens] = useState(false);
 
@@ -129,7 +130,8 @@ function OpportunitiesPageInner() {
     productType: productFormatRef,
   };
 
-  const [tab, setTab] = useState<'find' | 'develop'>('find');
+  const [tab, setTab] = useState<'find' | 'develop'>(searchParams.get('mode') === 'idea' ? 'develop' : 'find');
+  const [comparison, setComparison] = useState<string[]>([]);
   const [founderIdea, setFounderIdea] = useState('');
   const [ideaTargetMarket, setIdeaTargetMarket] = useState('');
   const [ideaTargetAudience, setIdeaTargetAudience] = useState('');
@@ -152,11 +154,14 @@ function OpportunitiesPageInner() {
       // ?project= redirect right after creating a new Opportunity Search) —
       // never silently fall back to an arbitrary project when a specific one
       // was requested, and never mix in opportunities from another search.
-      const activeProjectId = resolveActiveProjectId(projects, searchParams.get('project'));
+      const remembered = getRememberedResearch(workspaceId);
+      const activeProjectId = resolveActiveProjectId(projects, searchParams.get('project') ?? (projects.some((p) => p.id === remembered && p.status !== 'archived') ? remembered : null));
       const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
       setProject(activeProject);
       setPid(activeProject?.id ?? null);
       if (!activeProject) return setState('no_project');
+      rememberResearch(workspaceId, activeProject.id);
+      setComparison([]);
       setOpportunities(await opportunityApi.listAll(workspaceId, activeProject.id));
       setState('ready');
     } catch {
@@ -189,16 +194,6 @@ function OpportunitiesPageInner() {
 
   async function discover() {
     if (!ws || !pid) return;
-    // Discovery replaces every existing opportunity in this project (and
-    // cascades to delete any Product Document Packs built on them) — it does
-    // not add to the list. Confirm before throwing away real work.
-    if (opportunities.length > 0) {
-      const warned = window.confirm(
-        `This project already has ${opportunities.length} opportunit${opportunities.length === 1 ? 'y' : 'ies'}. ` +
-          'Running discovery again will permanently delete them and any Product Document Packs built from them. Continue?',
-      );
-      if (!warned) return;
-    }
     setBusy(true);
     setError(null);
     try {
@@ -219,7 +214,6 @@ function OpportunitiesPageInner() {
         language,
         investorLens,
         mode: 'find_opportunities',
-        confirmReplace: opportunities.length > 0,
       });
       applyDiscoveryResult(result);
     } catch (e) {
@@ -251,7 +245,7 @@ function OpportunitiesPageInner() {
     setLastRun(result.generation);
     setAttemptedSubmit(false);
     if (result.opportunities.length > 0) {
-      setOpportunities(result.opportunities);
+      setOpportunities((previous) => [...result.opportunities, ...previous.filter((p) => !result.opportunities.some((r) => r.id === p.id))]);
     }
   }
 
@@ -280,29 +274,6 @@ function OpportunitiesPageInner() {
       setError(e instanceof Error ? e.message : t('opportunities.developError'));
     } finally {
       setBusy(false);
-    }
-  }
-
-  /**
-   * Removes every opportunity in this search that was never promoted to an
-   * Implementation Project. For cleaning up after a winner is picked (or a
-   * dead end) without deleting the whole research context — the promoted
-   * niche/pack are untouched, since the backend only deletes niches with no
-   * linked ImplementationProject.
-   */
-  async function clearRejected() {
-    if (!ws || !pid || clearingRejected) return;
-    const confirmed = window.confirm(t('opportunities.clearRejectedConfirm'));
-    if (!confirmed) return;
-    setClearingRejected(true);
-    setError(null);
-    try {
-      await opportunityApi.clearRejected(ws, pid);
-      setOpportunities(await opportunityApi.listAll(ws, pid));
-    } catch {
-      setError(t('opportunities.clearRejectedError'));
-    } finally {
-      setClearingRejected(false);
     }
   }
 
@@ -632,11 +603,20 @@ function OpportunitiesPageInner() {
         />
       ) : (
         <Card>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: spacing.sm }}>
-            <Button variant="ghost" onClick={() => void clearRejected()} disabled={clearingRejected}>
-              {clearingRejected ? t('opportunities.clearingRejected') : t('opportunities.clearRejected')}
-            </Button>
-          </div>
+          <details style={{ marginBottom: spacing.sm }}>
+            <summary style={{ cursor: 'pointer' }}>{locale === 'ru' ? 'Сравнить до 4 возможностей' : 'Compare up to four opportunities'}</summary>
+            <div style={{ display: 'grid', gap: spacing.xs, marginBlock: spacing.sm }}>
+              {sorted.map((item) => <label key={item.id}><input type="checkbox" checked={comparison.includes(item.id)}
+                disabled={comparison.length >= 4 && !comparison.includes(item.id)}
+                onChange={(event) => { const checked = event.target.checked; setComparison((ids) => checked ? [...ids, item.id].slice(0, 4) : ids.filter((id) => id !== item.id)); }} /> {item.name}</label>)}
+            </div>
+            {comparison.length >= 2 && <Table columns={[
+              { key: 'name', header: locale === 'ru' ? 'Возможность' : 'Opportunity', render: (row: GeneratedOpportunityCard) => <Link href={`/signalkit/opportunities/${row.id}`}>{row.name}</Link> },
+              { key: 'why', header: locale === 'ru' ? 'Аргумент' : 'Thesis', render: (row: GeneratedOpportunityCard) => row.oneLiner },
+              { key: 'score', header: locale === 'ru' ? 'Оценка' : 'Score', render: (row: GeneratedOpportunityCard) => row.opportunityScore || '—' },
+              { key: 'evidence', header: locale === 'ru' ? 'Сигналы' : 'Evidence', render: (row: GeneratedOpportunityCard) => row.evidenceCount },
+            ]} rows={sorted.filter((item) => comparison.includes(item.id))} />}
+          </details>
           <Table
             columns={buildOpportunityColumns(t, (row) => sorted.indexOf(row) + 1)}
             rows={sorted}

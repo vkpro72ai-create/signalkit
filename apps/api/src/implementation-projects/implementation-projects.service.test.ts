@@ -63,14 +63,14 @@ describe('ImplementationProjectsService — founder verdict', () => {
     const { svc, prisma } = makeService();
     const res = await svc.upsertFounderVerdict('ws1', 'n1', 'user1', { rating: 5, comment: 'love it', decision: 'explore' });
     expect(res).toMatchObject({ rating: 5, comment: 'love it', decision: 'explore', userId: 'user1', nicheId: 'n1' });
-    expect((prisma.opportunityFounderVerdict.upsert as any)).toHaveBeenCalledOnce();
+    expect(prisma.opportunityFounderVerdict.upsert).toHaveBeenCalledOnce();
   });
 
   it('keeps the founder verdict separate from AI score (never reads NicheScore)', async () => {
     const { svc, prisma } = makeService();
     await svc.getFounderVerdict('ws1', 'n1', 'user1');
     // The verdict path must not touch scoring tables.
-    expect((prisma as any).nicheScore).toBeUndefined();
+    expect(prisma).not.toHaveProperty('nicheScore');
   });
 });
 
@@ -115,10 +115,10 @@ describe('ImplementationProjectsService — promotion gate', () => {
       buildReadySnapshot: true,
     });
     expect(created[0].topRisksSnapshot).toEqual(['No distribution edge']);
-    expect((audit.record as any)).toHaveBeenCalledOnce();
+    expect(audit.record).toHaveBeenCalledOnce();
     // Promoting an opportunity auto-archives the research context it came
     // from, so it drops out of the default "Opportunity Search" list.
-    expect((prisma.project.update as any)).toHaveBeenCalledWith({
+    expect(prisma.project.update).toHaveBeenCalledWith({
       where: { id: 'research1' },
       data: { status: 'archived' },
     });
@@ -130,7 +130,7 @@ describe('ImplementationProjectsService — promotion gate', () => {
     const res = await svc.promote('ws1', 'pack1', 'user1', fullCommit);
     expect(res).toBe(existing);
     expect(created).toHaveLength(0);
-    expect((prisma.project.update as any)).not.toHaveBeenCalled();
+    expect(prisma.project.update).not.toHaveBeenCalled();
   });
 
   it('404s for an unknown pack', async () => {

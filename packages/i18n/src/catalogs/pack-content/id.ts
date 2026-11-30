@@ -285,4 +285,8 @@ export const id: Partial<Record<PackContentKey, string>> = {
   'export.pdf_type_full_pack': 'Paket Dokumen Produk Lengkap',
   'export.pdf_type_client_agency': 'Ekspor Siap untuk Klien',
   'export.pdf_page_of': 'Halaman {current} dari {total}',
+  'export.pdf_scorecard_status': 'Status',
+  'export.pdf_scorecard_passed': 'Lulus',
+  'export.pdf_scorecard_warnings': 'Peringatan',
+  'export.pdf_scorecard_failed': 'Gagal',
 };

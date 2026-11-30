@@ -1,7 +1,7 @@
-import { Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
-import type { ExportType, LocaleCode, RoleBriefType, WhiteLabelSnapshot } from '@signalkit/shared';
+import { resolveOutputLocale, type ExportType, type LocaleCode, type RoleBriefType, type WhiteLabelSnapshot } from '@signalkit/shared';
 import { isPdfExport, mimeTypeForExport, fileNameForExport, ROLE_BRIEF_DOCUMENTS } from '@signalkit/exports';
 import { optionalEnv } from '@signalkit/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -75,15 +75,21 @@ export class ExportJobService implements OnModuleInit, OnModuleDestroy {
     packId: string,
     userId: string,
     type: ExportType,
-    language: LocaleCode,
+    language: LocaleCode | undefined,
     roleBrief: RoleBriefType | null,
     applyBranding: boolean,
   ) {
-    const pack = await this.prisma.productDocumentPack.findFirst({ where: { id: packId, workspaceId } });
+    const pack = await this.prisma.productDocumentPack.findFirst({
+      where: { id: packId, workspaceId }, select: { id: true, primaryLanguage: true },
+    });
     if (!pack) throw new NotFoundException('Pack not found');
+    const exportLanguage = resolveOutputLocale(pack.primaryLanguage);
+    if (language && language !== exportLanguage) {
+      throw new BadRequestException({ code: 'export_requires_matching_pack_language' });
+    }
 
     const job = await this.prisma.exportJob.create({
-      data: { workspaceId, packId, type, language, roleBrief, applyBranding, requestedById: userId, status: 'queued', retries: 0 },
+      data: { workspaceId, packId, type, language: exportLanguage, roleBrief, applyBranding, requestedById: userId, status: 'queued', retries: 0 },
     });
 
     const jobData: ExportJobData = { exportJobId: job.id, workspaceId, packId, userId };

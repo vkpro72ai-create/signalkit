@@ -261,7 +261,7 @@ export class McpToolsService {
       args.packId,
       ctx.userId,
       args.type,
-      (args.language ?? 'en') as LocaleCode,
+      args.language as LocaleCode | undefined,
       (args.roleBrief ?? null),
       args.applyBranding ?? false,
     );

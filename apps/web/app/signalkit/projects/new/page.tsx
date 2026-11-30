@@ -6,8 +6,9 @@ import { spacing, typography, radius, border } from '@signalkit/ui';
 import { MARKET_SCOPES, type MarketScope } from '@signalkit/shared';
 import { Button, Card, PageHeader, palette } from '../../../../components/ui';
 import { MarketSelector } from '../../../../components/market-selector';
-import { useT } from '../../../../lib/i18n';
+import { useI18n, useT } from '../../../../lib/i18n';
 import { apiPost, firstWorkspaceId } from '../../../../lib/api';
+import { rememberResearch } from '../../../../lib/research-selection';
 
 const SCOPE_LABELS: Record<MarketScope, string> = {
   current_location: 'Use my current location',
@@ -20,6 +21,7 @@ const SCOPE_LABELS: Record<MarketScope, string> = {
 
 export default function NewProjectPage() {
   const t = useT();
+  const { locale } = useI18n();
   const router = useRouter();
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
@@ -51,8 +53,11 @@ export default function NewProjectPage() {
         marketScope: scope,
         targetCountry: country || undefined,
         targetCountries: scope === 'multi_country' ? countries : undefined,
+        defaultOutputLanguage: locale,
       });
-      router.push(`/signalkit/opportunities?project=${project.id}`);
+      rememberResearch(workspaceId, project.id);
+      const mode = new URLSearchParams(window.location.search).get('mode') === 'idea' ? '&mode=idea' : '';
+      router.push(`/signalkit/opportunities?project=${project.id}${mode}`);
     } catch (err) {
       const code = err instanceof Error ? err.message : 'error';
       // The geo resolver returns location_consent_required / residence_required etc.

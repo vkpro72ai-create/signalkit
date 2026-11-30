@@ -1,327 +1,96 @@
 'use client';
 
-/**
- * SignalKit product home — the Opportunity Radar dashboard.
- * Self-starting: creates a workspace/project in one click, never a dead end.
- */
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { spacing, typography } from '@signalkit/ui';
-import { Card, Button, LoadingState, ErrorState, Table, palette } from '../../components/ui';
-import { StatTrendCard, HeroOpportunityCard, SidePanel, levelLabel, buildOpportunityColumns } from '../../components/dashboard';
-import { useT } from '../../lib/i18n';
-import {
-  apiGet,
-  firstWorkspaceId,
-  workspaceApi,
-  opportunityApi,
-  type ProjectView,
-  type OpportunityCard as OpportunityCardData,
-  type RadarSummary,
-  type MeWorkspaces,
-} from '../../lib/api';
-
-type ViewState = 'loading' | 'error' | 'ready';
+import { Button, Card, ErrorState, LoadingState, palette } from '../../components/ui';
+import { useI18n, useT } from '../../lib/i18n';
+import { apiGet, workspaceApi, type MeWorkspaces, type ProjectView } from '../../lib/api';
+import { getRememberedResearch } from '../../lib/research-selection';
 
 export default function SignalKitHome() {
   const t = useT();
-  const [state, setState] = useState<ViewState>('loading');
+  const ru = useI18n().locale === 'ru';
+  const tr = (r: string, e: string) => ru ? r : e;
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [projects, setProjects] = useState<ProjectView[]>([]);
   const [busy, setBusy] = useState(false);
-  const [displayName, setDisplayName] = useState<string | null>(null);
-  const [ws, setWs] = useState<{ id: string; name: string } | null>(null);
-  const [project, setProject] = useState<ProjectView | null>(null);
-  const [opportunities, setOpportunities] = useState<OpportunityCardData[]>([]);
-  const [summary, setSummary] = useState<RadarSummary | null>(null);
 
   const load = useCallback(async () => {
     setState('loading');
     try {
       const me = await apiGet<MeWorkspaces>('/me');
-      setDisplayName(me.user.displayName ?? me.user.email);
-      const membership = me.memberships[0];
-      if (!membership) {
-        setWs(null);
-        setProject(null);
-        setState('ready');
-        return;
-      }
-      setWs({ id: membership.workspace.id, name: membership.workspace.name });
-      const projects = await workspaceApi.listProjects(membership.workspace.id);
-      const allOpportunities = await opportunityApi.listAll(membership.workspace.id);
-      const projectIdsWithOpportunities = new Set(allOpportunities.map((opportunity) => opportunity.projectId));
-      // A newly created project may be empty, while smoke/scenario projects
-      // are internal diagnostics. Prefer the newest real project that already
-      // contains discoveries so returning users see their existing work.
-      const isDiagnosticProject = (name: string) =>
-        /(?:^|\\b)(?:test|smoke|scenario)(?:\\b|$)|тест/i.test(name);
-      const p =
-        projects.find(
-          (candidate) =>
-            projectIdsWithOpportunities.has(candidate.id) && !isDiagnosticProject(candidate.name),
-        ) ??
-        projects.find((candidate) => projectIdsWithOpportunities.has(candidate.id)) ??
-        projects[0] ??
-        null;
-      setProject(p);
-      if (p) {
-        const opps = allOpportunities.filter((opportunity) => opportunity.projectId === p.id);
-        const radarSummary = await opportunityApi.radarSummary(membership.workspace.id, p.id);
-        setOpportunities(opps);
-        setSummary(radarSummary);
-      } else {
-        setOpportunities([]);
-        setSummary(null);
+      const ws = me.memberships[0]?.workspace.id ?? null;
+      setWorkspaceId(ws);
+      if (ws) {
+        const rows = await workspaceApi.listProjects(ws);
+        const remembered = getRememberedResearch(ws);
+        setProjects([
+          ...rows.filter((p) => p.id === remembered),
+          ...rows.filter((p) => p.id !== remembered && !/(?:^|\b)(?:test|smoke|scenario)(?:\b|$)|тест/i.test(p.name)),
+        ].slice(0, 4));
       }
       setState('ready');
-    } catch {
-      setState('error');
-    }
+    } catch { setState('error'); }
   }, []);
+  useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function createWorkspace() {
+  async function setup() {
     setBusy(true);
     try {
       await workspaceApi.create('My Product Lab');
-      await createProject((await firstWorkspaceId()) ?? '');
-    } finally {
-      setBusy(false);
-      void load();
-    }
-  }
-
-  async function createProject(workspaceId: string) {
-    if (!workspaceId) return;
-    await workspaceApi.createProject(
-      workspaceId,
-      'Opportunity Radar',
-      'Continuously scan the market for evidence-backed product opportunities.',
-    );
-  }
-
-  async function startRadar() {
-    if (!ws) return;
-    setBusy(true);
-    try {
-      await createProject(ws.id);
-    } finally {
-      setBusy(false);
-      void load();
-    }
-  }
-
-  async function findOpportunities() {
-    if (!ws || !project) return;
-    // Discovery replaces every existing opportunity in this project (and
-    // cascades to delete any Product Document Packs built on them) — the
-    // "Rescan" button next to the table looks harmless but is destructive.
-    if (opportunities.length > 0) {
-      const warned = window.confirm(
-        `This project already has ${opportunities.length} opportunit${opportunities.length === 1 ? 'y' : 'ies'}. ` +
-          'Rescanning will permanently delete them and any Product Document Packs built from them. Continue?',
-      );
-      if (!warned) return;
-    }
-    setBusy(true);
-    try {
-      await opportunityApi.discover(ws.id, project.id, { confirmReplace: opportunities.length > 0 });
       await load();
-    } finally {
-      setBusy(false);
-    }
+    } catch { setState('error'); }
+    finally { setBusy(false); }
   }
 
   if (state === 'loading') return <LoadingState label={t('state.loading')} />;
-  if (state === 'error') {
-    return <ErrorState title={t('state.error.title')} body={t('state.error.body')} action={<Button variant="secondary" onClick={() => void load()}>{t('action.retry')}</Button>} />;
-  }
+  if (state === 'error') return <ErrorState title={t('state.error.title')} body={t('state.error.body')} action={<Button onClick={() => void load()}>{t('action.retry')}</Button>} />;
 
-  const ranked = [...opportunities].sort((a, b) => b.opportunityScore - a.opportunityScore);
-  const top = ranked[0] ?? null;
-  const rest = ranked.slice(0, 5);
-  const columns = buildOpportunityColumns(t, (row) => ranked.indexOf(row) + 1);
-
-  return (
-    <div style={{ maxWidth: 1180 }}>
-      <div style={{ marginBottom: spacing.xl }}>
-        <p style={{ color: palette.subtle, fontSize: typography.size.sm, margin: 0 }}>
-          {displayName ? `${greeting(t)}, ${displayName}` : greeting(t)}
-        </p>
-        <h1 style={{ fontSize: typography.size['2xl'], fontWeight: typography.weight.bold, margin: `${spacing.xs}px 0 0` }}>
-          {t('radar.title')}
-        </h1>
-      </div>
-
-      {/* No workspace yet — self-starting, single click */}
-      {!ws && (
-        <Card style={{ textAlign: 'center', padding: spacing['2xl'] }}>
-          <div style={{ fontSize: typography.size.lg, fontWeight: typography.weight.semibold, marginBottom: spacing.xs }}>
-            {t('radar.onboarding.createLab.title')}
-          </div>
-          <p style={{ color: palette.subtle, maxWidth: 460, margin: `0 auto ${spacing.lg}px` }}>
-            {t('radar.onboarding.createLab.body')}
-          </p>
-          <Button onClick={() => void createWorkspace()} disabled={busy}>
-            {busy ? t('radar.onboarding.createLab.busy') : t('radar.onboarding.createLab.cta')}
-          </Button>
+  return <div style={{ maxWidth: 1140, marginInline: 'auto' }}>
+    <section style={{ border: '1px solid ' + palette.line, borderRadius: 18, padding: 'clamp(24px, 5vw, 54px)', background: 'linear-gradient(135deg, #f0f8f6 0%, #fff 72%)' }}>
+      <p style={{ margin: '0 0 16px', letterSpacing: '0.13em', textTransform: 'uppercase', fontSize: 12, fontWeight: 700 }}>
+        {tr('Рабочая область для продуктовых решений', 'Product decision workspace')}
+      </p>
+      <h1 style={{ maxWidth: 720, margin: '0 0 16px', fontSize: 'clamp(32px, 5vw, 58px)', lineHeight: 1.02, letterSpacing: '-0.045em' }}>
+        {tr('Реши, что стоит строить', 'Decide what is worth building')}
+      </h1>
+      <p style={{ maxWidth: 630, color: palette.subtle, fontSize: 17, lineHeight: 1.5 }}>
+        {tr('Изучи рынок, проверь идею или начни с существующего продукта. Получи аргументированное решение и следующий шаг.',
+          'Study a market, validate an idea or start with an existing product. Get a reasoned decision and a practical next step.')}
+      </p>
+      {workspaceId
+        ? <Link href="/signalkit/research/new" style={{ textDecoration: 'none' }}><Button>{tr('Начать исследование', 'Start research')}</Button></Link>
+        : <Button onClick={() => void setup()} disabled={busy}>{t('radar.onboarding.createLab.cta')}</Button>}
+    </section>
+    {workspaceId && <>
+      <section className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16, marginTop: 22 }}>
+        <Card>
+          <h2 style={{ marginTop: 0 }}>{tr('Развить по ссылке', 'Build a stronger concept')}</h2>
+          <p style={{ color: palette.subtle }}>{tr('Вставь ссылку из App Store или с сайта. Сравни исходный продукт с идеей более сильного решения.',
+            'Paste an App Store listing or website. Contrast the reference with a stronger competing idea.')}</p>
+          <Link href="/signalkit/research/from-reference" style={{ textDecoration: 'none' }}><Button variant="secondary">{tr('Разобрать продукт', 'Analyse a product')}</Button></Link>
         </Card>
-      )}
-
-      {/* Workspace exists, no project — one click to start the radar */}
-      {ws && !project && (
-        <Card style={{ textAlign: 'center', padding: spacing['2xl'] }}>
-          <div style={{ fontSize: typography.size.lg, fontWeight: typography.weight.semibold, marginBottom: spacing.xs }}>
-            {t('radar.onboarding.startRadar.title')}
-          </div>
-          <p style={{ color: palette.subtle, maxWidth: 460, margin: `0 auto ${spacing.lg}px` }}>
-            {ws.name} — {t('radar.onboarding.startRadar.body')}
-          </p>
-          <Button onClick={() => void startRadar()} disabled={busy}>
-            {busy ? t('radar.onboarding.startRadar.busy') : t('radar.onboarding.startRadar.cta')}
-          </Button>
+        <Card>
+          <h2 style={{ marginTop: 0 }}>{tr('Проверить мою идею', 'Validate my idea')}</h2>
+          <p style={{ color: palette.subtle }}>{tr('Проверь, кто купит, за что заплатит и с чего начать валидацию.',
+            'Test who would buy, what they would pay for and where to start validating.')}</p>
+          <Link href={projects[0] ? `/signalkit/opportunities?project=${projects[0].id}&mode=idea` : '/signalkit/research/new?mode=idea'}
+            style={{ textDecoration: 'none' }}><Button variant="secondary">{tr('Проверить идею', 'Validate an idea')}</Button></Link>
         </Card>
-      )}
-
-      {/* Full dashboard */}
-      {ws && project && (
-        <>
-          <div className="grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.lg, marginBottom: spacing.xl }}>
-            <StatTrendCard
-              label={t('radar.stat.opportunitiesFound')}
-              value={String(summary?.opportunitiesFound.total ?? opportunities.length)}
-              deltaPct={summary?.opportunitiesFound.deltaPct ?? null}
-              deltaSuffix={t('radar.stat.deltaWeek')}
-            />
-            <StatTrendCard
-              label={t('radar.stat.avgConfidence')}
-              value={summary ? `${Math.round(summary.avgConfidence.value * 100)}%` : '—'}
-              deltaPct={summary?.avgConfidence.deltaPct ?? null}
-              deltaSuffix={t('radar.stat.deltaWeek')}
-            />
-            <StatTrendCard
-              label={t('radar.stat.investorInterest')}
-              value={summary ? levelLabel(summary.investorInterest.level, t) : '—'}
-              deltaPct={summary?.investorInterest.deltaPct ?? null}
-              deltaSuffix={t('radar.stat.deltaWeek')}
-            />
-            <StatTrendCard
-              label={t('radar.stat.aiEngine')}
-              value={summary?.aiEngine.displayName ?? t('aiEngine.defaultName')}
-              deltaPct={null}
-              deltaSuffix={summary?.aiEngine.active ? t('radar.stat.aiEngineActive') : t('radar.stat.aiEngineIdle')}
-            />
-          </div>
-
-          {opportunities.length === 0 ? (
-            <Card style={{ textAlign: 'center', padding: spacing['2xl'] }}>
-              <div style={{ fontSize: typography.size.lg, fontWeight: typography.weight.semibold, marginBottom: spacing.xs }}>
-                {t('radar.empty.title')}
-              </div>
-              <p style={{ color: palette.subtle, maxWidth: 460, margin: `0 auto ${spacing.lg}px` }}>{t('radar.empty.body')}</p>
-              <Button onClick={() => void findOpportunities()} disabled={busy}>
-                {busy ? t('radar.empty.busy') : t('radar.empty.cta')}
-              </Button>
-            </Card>
-          ) : (
-            <div>
-              {top ? (
-                <div style={{ marginBottom: spacing.lg }}>
-                  <HeroOpportunityCard
-                    eyebrow={t('radar.hero.eyebrow')}
-                    title={top.name}
-                    description={top.oneLiner}
-                    tags={[top.targetMarket, `${t('radar.hero.riskTag')}: ${levelLabel(top.riskLevel, t)}`].filter((tag): tag is string => Boolean(tag))}
-                    score={top.opportunityScore}
-                    whyNowLabel={t('radar.table.whyNow')}
-                    whyNow={top.whyNow || '—'}
-                    cta={t('radar.hero.cta')}
-                    onCtaClick={() => {
-                      window.location.href = `/signalkit/opportunities/${top.id}`;
-                    }}
-                    aside={
-                      <>
-                        <SidePanel title={t('radar.side.nextAction.title')}>
-                          <div style={{ fontWeight: typography.weight.medium, marginBottom: spacing.xs }}>
-                            {t('radar.side.nextAction.headline')}
-                          </div>
-                          <p style={{ color: palette.subtle, fontSize: typography.size.sm, marginBottom: spacing.md }}>
-                            {t('radar.side.nextAction.body')}
-                          </p>
-                          <Link href={`/signalkit/opportunities/${top.id}`} style={{ textDecoration: 'none' }}>
-                            <Button>{t('radar.side.nextAction.cta')}</Button>
-                          </Link>
-                        </SidePanel>
-
-                        <SidePanel title={t('radar.side.investorSignal.title')}>
-                          {summary ? (
-                            <>
-                              <div style={{ fontSize: typography.size.xl, fontWeight: typography.weight.bold, marginBottom: 2 }}>
-                                {levelLabel(summary.investorInterest.level, t)}
-                              </div>
-                              {typeof summary.investorInterest.deltaPct === 'number' ? (
-                                <div style={{ fontSize: typography.size.xs, color: summary.investorInterest.deltaPct >= 0 ? '#13502B' : '#6A1B1B', marginBottom: spacing.sm }}>
-                                  {summary.investorInterest.deltaPct >= 0 ? '▲' : '▼'} {Math.abs(summary.investorInterest.deltaPct).toFixed(0)}% {t('radar.stat.deltaWeek')}
-                                </div>
-                              ) : (
-                                <div style={{ fontSize: typography.size.xs, color: palette.subtle, marginBottom: spacing.sm }}>{t('radar.side.investorSignal.noHistory')}</div>
-                              )}
-                              <p style={{ color: palette.subtle, fontSize: typography.size.sm, margin: 0 }}>{t('radar.side.investorSignal.body')}</p>
-                            </>
-                          ) : null}
-                        </SidePanel>
-                      </>
-                    }
-                  />
-                </div>
-              ) : null}
-
-              <Card>
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: spacing.md }}>
-                  <h2 style={{ fontSize: typography.size.lg, margin: 0 }}>{t('radar.table.title')}</h2>
-                  <div style={{ display: 'flex', gap: spacing.sm }}>
-                    <Button variant="ghost" onClick={() => void findOpportunities()} disabled={busy}>
-                      {busy ? t('radar.empty.busy') : t('radar.table.rescan')}
-                    </Button>
-                    <Link href="/signalkit/opportunities" style={{ textDecoration: 'none' }}>
-                      <Button variant="secondary">{t('radar.table.viewAll')}</Button>
-                    </Link>
-                  </div>
-                </div>
-                <Table columns={columns} rows={rest} />
-              </Card>
-            </div>
-          )}
-
-          <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: spacing.lg, marginTop: spacing.lg }}>
-            <QuickLink href="/signalkit/packs" title={t('nav.packs')} body={t('radar.quicklink.packsBody')} cta={t('radar.quicklink.cta')} />
-            <QuickLink href="/signalkit/sources" title={t('nav.sources')} body={t('radar.quicklink.sourcesBody')} cta={t('radar.quicklink.cta')} />
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function QuickLink({ href, title, body, cta }: { href: string; title: string; body: string; cta: string }) {
-  return (
-    <Link href={href as '/'} style={{ textDecoration: 'none', color: 'inherit' }}>
-      <Card>
-        <div style={{ fontWeight: typography.weight.semibold, marginBottom: 4 }}>{title}</div>
-        <div style={{ color: palette.subtle, fontSize: typography.size.sm }}>{body}</div>
-        <div style={{ marginTop: spacing.sm, fontSize: typography.size.xs, color: palette.ink, fontWeight: typography.weight.medium }}>
-          {cta}
+      </section>
+      <section style={{ marginTop: 28 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+          <h2>{tr('Продолжить работу', 'Continue your work')}</h2>
+          <Link href="/signalkit/research">{tr('Все исследования', 'All research')}</Link>
         </div>
-      </Card>
-    </Link>
-  );
-}
-
-function greeting(t: ReturnType<typeof useT>): string {
-  const h = new Date().getHours();
-  if (h < 12) return t('radar.greeting.morning');
-  if (h < 18) return t('radar.greeting.afternoon');
-  return t('radar.greeting.evening');
+        <Card>
+          {projects.length ? projects.map((p) => <div key={p.id} style={{ paddingBlock: 9 }}>
+            <Link href={`/signalkit/opportunities?project=${p.id}`}>{p.name}</Link>
+            {p.goal && <p style={{ color: palette.subtle, marginBlock: '4px 0' }}>{p.goal}</p>}
+          </div>) : <span style={{ color: palette.subtle }}>{tr('Здесь появится первое исследование.', 'Your first research will appear here.')}</span>}
+        </Card>
+      </section>
+    </>}
+  </div>;
 }

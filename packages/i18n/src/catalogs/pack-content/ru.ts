@@ -285,4 +285,8 @@ export const ru: Partial<Record<PackContentKey, string>> = {
   'export.pdf_type_full_pack': 'Полный пакет продуктовых документов',
   'export.pdf_type_client_agency': 'Экспорт для клиента',
   'export.pdf_page_of': 'Стр. {current} из {total}',
+  'export.pdf_scorecard_status': 'Статус',
+  'export.pdf_scorecard_passed': 'Пройдено',
+  'export.pdf_scorecard_warnings': 'Предупреждения',
+  'export.pdf_scorecard_failed': 'Не пройдено',
 };

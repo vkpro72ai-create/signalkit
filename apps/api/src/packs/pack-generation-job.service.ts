@@ -108,7 +108,7 @@ export class PackGenerationJobService implements OnModuleInit, OnModuleDestroy {
         generationMode,
         depth: opts.depth,
         verticalTemplate: opts.vertical,
-        language: opts.language ?? null,
+        language: pack.primaryLanguage ?? opts.language ?? null,
         requestedById,
         totalExpectedDocumentCount: PRODUCT_PACK_V2_SECTIONS.length,
       },

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
+/* global console, process, require, __dirname */
 /**
  * Local debug APK build for the Expo app.
  *
  * Steps:
- *  1. Detect dev machine LAN IP and write apps/mobile/.env.local
+ *  1. Write apps/mobile/.env.local
  *     (EXPO_PUBLIC_API_URL, EXPO_PUBLIC_GIT_COMMIT, EXPO_PUBLIC_BUILD_TIMESTAMP,
  *      EXPO_PUBLIC_ENV — baked into the JS bundle by Metro at build time)
  *  2. Delete the previous APK so the build is unambiguous
@@ -18,32 +19,11 @@
 const { execFileSync, execSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const androidDir = path.join(root, 'android');
 const workspaceRoot = path.resolve(root, '../..');
-
-// ─── LAN IP detection ────────────────────────────────────────────────────────
-
-function detectLanIp() {
-  const nets = os.networkInterfaces();
-  const candidates = [];
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) {
-        // Prefer 192.168.x.x and 10.x.x.x (home/office LANs)
-        if (net.address.startsWith('192.168.') || net.address.startsWith('10.')) {
-          candidates.unshift(net.address); // prefer these
-        } else {
-          candidates.push(net.address);
-        }
-      }
-    }
-  }
-  return candidates[0] ?? null;
-}
 
 // ─── .env.local ──────────────────────────────────────────────────────────────
 

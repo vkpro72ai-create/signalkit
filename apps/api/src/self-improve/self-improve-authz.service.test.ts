@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { WORKSPACE_ROLES, ROLE_PERMISSIONS } from '@signalkit/shared';
 import { SelfImproveAuthzService } from './self-improve-authz.service';
 import { SELF_IMPROVE_SCOPE } from '../mcp/mcp.constants';

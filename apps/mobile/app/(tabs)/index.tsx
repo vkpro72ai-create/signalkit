@@ -11,11 +11,11 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { useEntitlements } from '../../lib/entitlements';
-import { ApiException, workspaceApi, packApi, type WorkspaceProjects } from '../../lib/api';
+import { ApiException, workspaceApi, packApi } from '../../lib/api';
 import { impact } from '../../lib/haptics';
 import {
   tk, Card, HeroCard, Badge, ScoreGrid, SectionHeader,
-  SkeletonCard, EmptyState, ErrorState, Divider, Spacer, Avatar,
+  SkeletonCard, ErrorState, Divider, Spacer, Avatar,
   StatusDot, ScoreBar,
 } from '../../components/brand';
 
